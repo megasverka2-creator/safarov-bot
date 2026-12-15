@@ -372,6 +372,7 @@ async def api_javob(request):
         test = await _baza(baza.test_ol, kod)
         natija["natija"] = await _natija_bloki(test, uid, False)
         asyncio.create_task(_egasiga_xabar(test, user, natija["natija"]))
+        asyncio.create_task(chaqiriq_yubor(_app.bot if _app else None, uid))
     return _javob(natija)
 
 
@@ -482,6 +483,34 @@ async def _egasiga_xabar(test, user, blok):
         await _baza(baza.bloklagan, test["egasi"])
     except Exception as e:
         log.warning("Egasiga xabar ketmadi (%s): %s", test["egasi"], e)
+
+
+# ======================================================================
+# CHAQIRIQ — test yechilgach alohida xabar: "o'z testingizni tuzing"
+# ======================================================================
+CHAQIRIQ_MATN = ("Endi sizning navbatingiz!\n\n"
+                 "Siz ham o'z testingizni tuzing va do'stlaringizga yuboring: "
+                 "ular sizni qanchalik bilishini ko'ring. Bir daqiqa vaqt oladi.")
+_chaqiriq_rasm = None
+
+
+async def chaqiriq_yubor(bot, uid):
+    """Natijadan keyin alohida rasmli xabar. bot.py ham shuni ishlatadi."""
+    global _chaqiriq_rasm
+    url = sozlama.webapp_url()
+    if bot is None or not url:
+        return
+    if _chaqiriq_rasm is None:
+        _chaqiriq_rasm = await asyncio.to_thread(kartalar.chaqiriq_karta,
+                                                 sozlama.BOT_NOMI)
+    tugma = InlineKeyboardMarkup([[InlineKeyboardButton(
+        "O'z testimni tuzish", web_app=WebAppInfo(f"{url}#yarat"))]])
+    try:
+        await bot.send_photo(uid, _chaqiriq_rasm, caption=CHAQIRIQ_MATN,
+                             reply_markup=tugma)
+    except Exception as e:
+        # foydalanuvchi botni ishga tushirmagan yoki bloklagan bo'lishi mumkin
+        log.info("Chaqiriq ketmadi (%s): %s", uid, e)
 
 
 # ======================================================================

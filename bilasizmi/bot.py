@@ -129,9 +129,13 @@ async def _test_taklifi(update, kod):
     ur = await _baza(baza.urinish_ol, kod, user.id)
     if ur and ur["tugadi"]:
         tugma = _ilova_tugma("Natijamni ko'rish", f"#t/{kod}")
-        izoh = ("Siz bu testni yechgansiz — natijangiz va reyting.\n\n"
-                "Endi o'zingiz ham test tuzing: do'stlaringiz sizni qanchalik "
-                "bilishini sinab ko'ring!")
+        izoh = "Siz bu testni yechgansiz — natijangiz va reyting shu yerda."
+        rasm = await asyncio.to_thread(kartalar.taklif_karta, test["ism"],
+                                       sozlama.BOT_NOMI, len(test["savollar"]))
+        await update.message.reply_photo(rasm, caption=izoh,
+                                         reply_markup=_klaviatura([tugma]))
+        await server.chaqiriq_yubor(context.bot, user.id)
+        return
     else:
         tugma = _ilova_tugma("Testni boshlash", f"#t/{kod}")
         ism = sozlama.ism_b(test["ism"])
