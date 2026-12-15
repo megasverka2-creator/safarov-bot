@@ -294,7 +294,9 @@ async def api_yarat(request):
         data = await request.json()
     except Exception:
         return _xato("So'rov noto'g'ri")
-    if not await obuna_bormi(uid):
+    # Test saqlanayotgan paytda obuna keshsiz, Telegram'dan qayta tekshiriladi:
+    # kanaldan chiqib ketgan odam keshdagi eski natija bilan test tuza olmaydi.
+    if not await obuna_bormi(uid, yangila=True):
         return _xato("Test tuzish uchun avval kanallarga obuna bo'ling.", 403, "obuna")
     try:
         kod = await _baza(baza.test_yarat, uid, data.get("ism") or _ism(user),
