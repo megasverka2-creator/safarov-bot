@@ -404,7 +404,7 @@ async def api_ulash(request):
     if not test or not test["faol"]:
         return _xato("Bu test topilmadi.", 404, "topilmadi")
     havola = sozlama.test_havolasi(kod)
-    ism = test["ism"]
+    ism = sozlama.ism_b(test["ism"])
 
     if tur == "natija":
         ur = await _baza(baza.urinish_ol, kod, uid)
@@ -453,7 +453,7 @@ async def _egasiga_xabar(test, user, blok):
         "Natijalarni ko'rish", web_app=WebAppInfo(f"{url}#m/{test['kod']}"))]])
         if url else None)
     orin = f" — reytingda {blok['orin']}-o'rin" if blok.get("orin") else ""
-    matn = (f"{_ism(user)} sizni {blok['ball']}/{blok['jami']} bildi{orin}!\n"
+    matn = (f"{sozlama.ism_b(_ism(user))} sizni {blok['ball']}/{blok['jami']} bildi{orin}!\n"
             f"Testingizni jami {blok['oynadi']} kishi yechdi.")
     try:
         await _app.bot.send_message(test["egasi"], matn, reply_markup=tugma)

@@ -252,7 +252,10 @@ function saqla(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch
 function ol(k) { try { return JSON.parse(localStorage.getItem(k) || "null"); } catch (e) { return null; } }
 function ochir(k) { try { localStorage.removeItem(k); } catch (e) {} }
 function aralash(a) { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; }
-function ismni(ism) { return (ism || "Do'stingiz") + "ni"; }
+// Arabcha (o'ngdan chapga) ism matnni buzmasligi uchun uni yo'nalish belgilari bilan o'raymiz.
+const RTL = /[\u0590-\u08FF\uFB1D-\uFDFF\uFE70-\uFEFF]/;
+function bd(ism) { ism = ism || ""; return RTL.test(ism) ? "\u200e\u2068" + ism + "\u2069\u200e" : ism; }
+function ismni(ism) { return bd(ism || "Do'stingiz") + "ni"; }
 function bosh_harf(ism) { const h = Array.from((ism || "?").trim())[0] || "?"; return h.toUpperCase(); }
 
 async function api(yol, body) {
@@ -647,14 +650,14 @@ async function testEkrani(kod) {
   T = {kod: t.kod, ism: t.ism, savollar: t.savollar, i: boshlangan, ball: 0, ranglar: Array(boshlangan).fill("to"), havola: t.havola};
   korsat(
     el("div", {class: "avatar"}, bosh_harf(t.ism)),
-    el("p", {class: "markaz muted mt16", style: "font-weight:700"}, t.ism + " sizni sinovga chaqirdi"),
+    el("p", {class: "markaz muted mt16", style: "font-weight:700"}, bd(t.ism) + " sizni sinovga chaqirdi"),
     el("h1", {class: "markaz mt8", style: "font-size:28px;line-height:1.15"}, ismni(t.ism) + " qanchalik bilasiz?"),
     el("div", {class: "chiplar"},
       el("span", {class: "pill"}, t.soni + " ta savol"),
       el("span", {class: "pill"}, "⏱ 1 daqiqa"),
       el("span", {class: "pill"}, "Bir marta")),
     el("div", {class: "card mt24"},
-      el("p", {class: "muted"}, t.ism + " savollarga o'zi haqida javob bergan. Siz uning javoblarini topishingiz kerak. Har bir savolga faqat bitta javob!")),
+      el("p", {class: "muted"}, bd(t.ism) + " savollarga o'zi haqida javob bergan. Siz uning javoblarini topishingiz kerak. Har bir savolga faqat bitta javob!")),
     el("button", {class: "btn mt16", on: {click: () => { hap("medium"); yechish(); }}},
       boshlangan ? "Davom etish (" + boshlangan + "/" + t.soni + ") →" : "Boshlash"));
 }
@@ -676,7 +679,7 @@ function yechish() {
       el("span", {class: "pill"}, "Ball: " + T.ball)),
     bosqichChizig(k, T.ranglar.concat(["to"])),
     el("div", {class: "card savol-k"},
-      el("div", {class: "kim-sorar"}, T.ism + " so'raydi"),
+      el("div", {class: "kim-sorar"}, bd(T.ism) + " so'raydi"),
       el("div", {class: "savol-matn"}, sv.s),
       variantlar));
   async function tanla(i) {
@@ -723,7 +726,7 @@ function halqa(ball, jami) {
 function reytingRoyxati(royxat, jami) {
     return royxat.map((r, i) => el("div", {class: "reyting-q" + (r.men ? " men" : "")},
     el("span", {class: "o"}, i + 1),
-    el("div", {class: "ism"}, r.men ? r.ism + " (siz)" : r.ism,
+    el("div", {class: "ism"}, r.men ? bd(r.ism) + " (siz)" : bd(r.ism),
       el("div", {class: "chiziq"}, el("i", {style: "width:" + Math.round(100 * r.ball / jami) + "%"}))),
     el("span", {class: "b"}, r.ball + "/" + jami)));
 }

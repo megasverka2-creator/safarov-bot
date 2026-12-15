@@ -16,6 +16,7 @@ MAJBURIY KANALLAR Railway'da emas, botning o'zida boshqariladi (admin):
 """
 
 import os
+import re
 
 TOKEN = os.environ.get("BOT_TOKEN", "").strip()
 ADMIN_ID = int(os.environ.get("ADMIN_ID", "0") or "0")
@@ -26,6 +27,20 @@ IMZO_MUDDATI = int(os.environ.get("IMZO_MUDDATI", "86400"))
 
 # Ishga tushganda get_me() dan to'ldiriladi
 BOT_NOMI = os.environ.get("BOT_USERNAME", "").strip().lstrip("@")
+
+
+# Arab, fors, ibroniy kabi o'ngdan chapga yoziladigan harflar
+_RTL = re.compile("[\u0590-\u08FF\uFB1D-\uFDFF\uFE70-\uFEFF]")
+
+
+def ism_b(matn):
+    """Ismni matn ichiga xavfsiz qo'yish. Ism arabcha bo'lsa, butun xabar
+    o'ngdan chapga aylanib ketmasligi uchun u yo'nalish belgilari bilan
+    o'raladi (LRM + FSI ... PDI + LRM). Lotin ismlar o'zgarmaydi."""
+    matn = str(matn or "")
+    if _RTL.search(matn):
+        return "\u200e\u2068" + matn + "\u2069\u200e"
+    return matn
 
 
 def webapp_url():

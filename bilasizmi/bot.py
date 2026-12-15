@@ -105,7 +105,7 @@ async def cmd_start(update: Update, context: ContextTypes.DEFAULT_TYPE):
         await _test_taklifi(update, arg[2:].upper()[:16])
         return
     await update.message.reply_text(
-        XUSH.format(ism=_ism(user)),
+        XUSH.format(ism=sozlama.ism_b(_ism(user))),
         reply_markup=_klaviatura(
             [_ilova_tugma("Test tuzish", "#yarat")],
             [_ilova_tugma("Mening testlarim", "#mening")]))
@@ -132,8 +132,9 @@ async def _test_taklifi(update, kod):
         izoh = "Siz bu testni yechgansiz — natijangiz va reyting:"
     else:
         tugma = _ilova_tugma("Testni boshlash", f"#t/{kod}")
-        izoh = (f"{test['ism']} sizni sinovga chaqirdi!\n\n"
-                f"«{test['ism']}ni qanchalik bilasiz?» — "
+        ism = sozlama.ism_b(test["ism"])
+        izoh = (f"{ism} sizni sinovga chaqirdi!\n\n"
+                f"«{ism}ni qanchalik bilasiz?» — "
                 f"{len(test['savollar'])} ta savol, bir daqiqa vaqt.")
     rasm = await asyncio.to_thread(kartalar.taklif_karta, test["ism"],
                                    sozlama.BOT_NOMI, len(test["savollar"]))
@@ -186,8 +187,8 @@ async def on_inline(update: Update, context: ContextTypes.DEFAULT_TYPE):
         rasm = f"{asos}karta/t/{kod}.jpg"
         natijalar.append(InlineQueryResultPhoto(
             id=f"t_{kod}", photo_url=rasm, thumbnail_url=rasm,
-            title=f"{test['ism']}ni qanchalik bilasiz?",
-            caption=f"{test['ism']}ni qanchalik bilasiz?\n"
+            title=f"{sozlama.ism_b(test['ism'])}ni qanchalik bilasiz?",
+            caption=f"{sozlama.ism_b(test['ism'])}ni qanchalik bilasiz?\n"
                     f"{len(test['savollar'])} ta savol — sinab ko'ring!",
             reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton(
                 "Testni yechish", url=sozlama.test_havolasi(kod))]])))
