@@ -29,9 +29,10 @@ from telegram import (
     BotCommand, BotCommandScopeDefault, BotCommandScopeChat,
 )
 from telegram.ext import (
-    Application, CommandHandler, MessageHandler, CallbackQueryHandler,
-    filters, ContextTypes,
+    Application, BaseUpdateProcessor, CommandHandler, MessageHandler,
+    CallbackQueryHandler, filters, ContextTypes,
 )
+import weakref
 
 import agent
 import zikr
@@ -87,6 +88,11 @@ CONTEST_PHOTO = os.environ.get("CONTEST_PHOTO", "")  # ixtiyoriy: kitob rasmi UR
 
 # ----- "Meni qanchalik bilasiz?" (do'st testi) sozlamalari -----
 QUIZ_FILE = os.path.join(DATA_DIR, "quizzes.json")
+# Test endi alohida botda (repodagi bilasizmi/ papkasi). Railway'da shu
+# o'zgaruvchiga yangi botning username'i yozilsa, eski havolalar
+# (t.me/safarovblog_bot?start=q_KOD) va bu botdagi "test tuzish" yangi
+# botga yo'naltiriladi. Bo'sh bo'lsa — eski test avvalgidek shu yerda ishlaydi.
+YANGI_TEST_BOT = os.environ.get("YANGI_TEST_BOT", "").strip().lstrip("@")
 BLOG_URL = "https://t.me/safaroov_blog"   # blog/kanal — kuzatishga taklif
 
 QUIZ_QUESTIONS = [
@@ -251,9 +257,14 @@ def load_json(path, default):
         return default
 
 def save_json(path, data):
+    # Avval vaqtinchalik faylga, keyin bir zumda almashtiramiz: yozish
+    # o'rtasida jarayon to'xtasa ham eski fayl butun qoladi (aks holda
+    # load_json bo'sh {} qaytarib, keyingi saqlash hammani o'chirardi).
     try:
-        with open(path, "w", encoding="utf-8") as f:
+        vaqtincha = path + ".tmp"
+        with open(vaqtincha, "w", encoding="utf-8") as f:
             json.dump(data, f, ensure_ascii=False)
+        os.replace(vaqtincha, path)
     except Exception:
         pass
 
@@ -349,6 +360,12 @@ async def try_count(bot, uid):
     if not ref or u.get("counted"):
         return None
     if not await is_subscribed(bot, uid):
+        return None
+    # await paytida boshqa foydalanuvchilar yozilgan bo'lishi mumkin —
+    # faylni qayta o'qiymiz, aks holda ularning yozuvi o'chib ketadi
+    users = load_json(USERS_FILE, {})
+    u = users.get(str(uid))
+    if not u or u.get("counted"):
         return None
     inv = users.get(str(ref))
     u["counted"] = True
@@ -550,6 +567,9 @@ async def start(update, context):
         await ptest_start(update, context)
         return
     if args and args[0].startswith("q_"):
+        if YANGI_TEST_BOT:
+            await test_botiga_yonalt(update, args[0][2:])
+            return
         await quiz_start_guess(update, context, args[0][2:])
         return
     if args and args[0].startswith("ref_"):
@@ -595,19 +615,33 @@ async def xabar(update, context):
     ids = list(users.keys())
     await update.message.reply_text(f"📤 Yuborilmoqda... ({len(ids)} foydalanuvchi)")
     sent, failed = 0, 0
+    bloklangan = {}
     for uid in ids:
         try:
             await context.bot.send_message(int(uid), text, disable_web_page_preview=True)
             sent += 1
-            users[uid]["blocked"] = False
+            bloklangan[uid] = False
         except Exception:
             failed += 1
-            users[uid]["blocked"] = True   # bloklagan/o'chirgan deb belgilanadi
+            bloklangan[uid] = True   # bloklagan/o'chirgan deb belgilanadi
         if (sent + failed) % 25 == 0:
             await asyncio.sleep(1)
-    save_json(USERS_FILE, users)
+    _blok_belgila(bloklangan)
     await update.message.reply_text(
         f"✅ Yetkazildi: {sent}\n🚫 Yetmadi (bloklagan/o'chirgan): {failed}")
+
+
+def _blok_belgila(bloklangan):
+    """{uid: True/False} ni users.json ga yozadi.
+
+    Faylni OXIRIDA qayta o'qiymiz: yuborish daqiqalab davom etadi va shu
+    paytda yangi foydalanuvchilar qo'shiladi — boshidagi nusxani yozsak,
+    ular o'chib ketardi."""
+    users = load_json(USERS_FILE, {})
+    for uid, holat in bloklangan.items():
+        if uid in users:
+            users[uid]["blocked"] = holat
+    save_json(USERS_FILE, users)
 
 
 async def tekshir(update, context):
@@ -620,18 +654,19 @@ async def tekshir(update, context):
     await update.message.reply_text(
         f"🔍 Tekshirilmoqda... ({len(ids)} foydalanuvchi, ~{len(ids)//20 + 1} soniya)")
     ok, blocked = 0, 0
+    bloklangan = {}
     for i, uid in enumerate(ids):
         try:
             # 'typing' harakati xabar emas — foydalanuvchi hech narsa sezmaydi
             await context.bot.send_chat_action(int(uid), "typing")
             ok += 1
-            users[uid]["blocked"] = False
+            bloklangan[uid] = False
         except Exception:
             blocked += 1
-            users[uid]["blocked"] = True
+            bloklangan[uid] = True
         if (i + 1) % 20 == 0:
             await asyncio.sleep(1)
-    save_json(USERS_FILE, users)
+    _blok_belgila(bloklangan)
     pct = round(blocked / len(ids) * 100) if ids else 0
     await update.message.reply_text(
         f"🔍 Tekshiruv tugadi\n\n"
@@ -845,6 +880,9 @@ async def webapp_amal(data, update, context):
         await ptest_start(update, context)
 
     elif action == "quiz_create":
+        if YANGI_TEST_BOT:
+            await test_botiga_yonalt(update)
+            return
         answers = [str(a).strip()[:80] for a in (data.get("answers") or []) if str(a).strip()][:10]
         if len(answers) < 10:
             await update.message.reply_text(
@@ -963,7 +1001,43 @@ async def quiz_send_question(context, chat_id, message=None):
         await context.bot.send_message(chat_id, head, reply_markup=kb, parse_mode="Markdown")
 
 
+async def test_botiga_yonalt(update, kod=None):
+    """Test endi yangi botda: eski kodlar o'sha botga /import bilan
+    ko'chirilgan va AYNAN shu kod bilan ochiladi."""
+    if kod:
+        havola = f"https://t.me/{YANGI_TEST_BOT}?start=q_{kod.strip().upper()[:16]}"
+        matn = "🧩 Bu test endi yangi botimizda — bosing va davom eting 👇"
+        tugma = "▶️ Testni ochish"
+    else:
+        havola = f"https://t.me/{YANGI_TEST_BOT}?start=yarat"
+        matn = ("🧩 «Meni qanchalik bilasiz?» endi alohida botda — yangi "
+                "savollar, reyting va chiroyli natija kartasi bilan 👇")
+        tugma = "🧩 Test tuzish"
+    # update.get_bot(): miniapp.py yasaydigan sun'iy Update'da ham ishlaydi
+    await update.get_bot().send_message(
+        update.effective_chat.id, matn,
+        reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton(tugma, url=havola)]]))
+
+
+async def quiz_export(update, context):
+    """/quiz_export — eski testlar fayli (yangi botga /import uchun)."""
+    if update.effective_user.id != ADMIN_ID:
+        return
+    if not os.path.exists(QUIZ_FILE):
+        await update.message.reply_text("Hali birorta test tuzilmagan — ko'chiradigan narsa yo'q.")
+        return
+    quizzes = load_json(QUIZ_FILE, {})
+    with open(QUIZ_FILE, "rb") as f:
+        await update.message.reply_document(
+            f, filename="quizzes.json",
+            caption=(f"🧩 Eski testlar: {len(quizzes)} ta.\n\n"
+                     "Yangi botga shu faylni yuboring va izohiga /import deb yozing."))
+
+
 async def quiz_start_create(update, context):
+    if YANGI_TEST_BOT:
+        await test_botiga_yonalt(update)
+        return
     track_event("test_dost")
     context.user_data["quiz"] = {"mode": "c", "step": 0, "answers": []}
     await quiz_send_question(context, update.effective_chat.id)
@@ -1423,6 +1497,7 @@ BUYRUQLAR_HAMMA = [
 # Faqat adminga ko'rinadigan buyruqlar (BUYRUQLAR_HAMMA ustiga qo'shiladi)
 BUYRUQLAR_ADMIN = [
     ("panel",        "Boshqaruv markazi"),
+    ("quiz_export",  "Eski testlarni yangi botga ko'chirish"),
     ("iqtibos",      "Iqtibos kartasi (matn bilan)"),
     ("iqtibos_rasm", "Iqtibos kartasi (kitob rasmidan)"),
     ("postlar",      "Agent nomzodlari"),
@@ -1518,8 +1593,40 @@ async def post_init(app):
         print(f"[K2] Taymer o'rnatilmadi: {e}")
 
 
+class FoydalanuvchiNavbati(BaseUpdateProcessor):
+    """Turli foydalanuvchilar PARALLEL, bitta foydalanuvchi — KETMA-KET.
+
+    Avval bot hamma xabarni bittalab ishlardi: admin videoni ovozlatayotgan
+    10 daqiqa ichida hech kimning "Aytdim" tugmasi javob olmasdi. Endi
+    har kim o'z navbatida. Bitta odamning xabarlari esa avvalgidek ketma-ket
+    — "kutilayotgan matn" kabi holatlar aralashib ketmaydi."""
+
+    def __init__(self, max_concurrent_updates=64):
+        super().__init__(max_concurrent_updates)
+        self._qulflar = weakref.WeakValueDictionary()
+
+    async def do_process_update(self, update, coroutine):
+        user = update.effective_user if isinstance(update, Update) else None
+        if user is None:
+            await coroutine
+            return
+        qulf = self._qulflar.get(user.id)
+        if qulf is None:
+            qulf = asyncio.Lock()
+            self._qulflar[user.id] = qulf
+        async with qulf:
+            await coroutine
+
+    async def initialize(self):
+        pass
+
+    async def shutdown(self):
+        pass
+
+
 def main():
     app = (Application.builder().token(TOKEN)
+           .concurrent_updates(FoydalanuvchiNavbati())
            .post_init(post_init).post_shutdown(miniapp.toxtat).build())
     app.add_handler(CommandHandler(["start", "menu"], start))
     app.add_handler(CommandHandler("konkurs", konkurs))
@@ -1528,6 +1635,7 @@ def main():
     app.add_handler(CommandHandler("xabar", xabar))
     app.add_handler(CommandHandler("tekshir", tekshir))
     app.add_handler(CommandHandler("sinov", quiz_cmd))
+    app.add_handler(CommandHandler("quiz_export", quiz_export))
     app.add_handler(CommandHandler("shaxs", ptest_cmd))
     app.add_handler(CommandHandler("raqam", k2_cmd))
     app.add_handler(CommandHandler("elon2", k2_elon))
