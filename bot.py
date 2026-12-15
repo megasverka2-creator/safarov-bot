@@ -47,6 +47,7 @@ import ustoz  # AI Ustoz: topshiriq tekshirish va savol-javob
 import farosat  # Farosatdan kanali uchun kontent-agent
 import sutuur   # Sutuur adabiy kanali uchun kontent-agent
 import admin    # Yagona boshqaruv paneli (/panel)
+import reklama  # Rasmli, tugmali reklama hammaga (/reklama)
 
 try:
     from anthropic import AsyncAnthropic
@@ -1455,9 +1456,13 @@ BUYRUQLAR_ADMIN = [
     ("agent_status", "Agent holati"),
     ("stats",        "Statistika"),
     ("xabar",        "Ommaviy xabar"),
+    ("reklama",      "Rasmli reklama hammaga (Sutuur)"),
     ("zikr_elon",    "Kanalga zikr banneri"),
     ("zikr_sinov",   "Zikr eslatmasini sinash"),
     ("salovat_matn", "Salovat matnini qo'yish"),
+    ("zikr_export",  "Zikr bazasi nusxasi (yangi botga)"),
+    ("zikr_kochish", "Zikr obunachilarini yangi botga chaqirish"),
+    ("zikr_hammaga", "Zikrga obuna bo'lmaganlarga yangi botga taklif"),
     ("ovoz_ishchi",  "Mac'dagi VoiceStudio ovoz ishchisi"),
     ("talaffuz",     "Ovoz talaffuz lug'ati"),
     ("talaffuz_sinov", "Ovozni eshitib sinash"),
@@ -1607,6 +1612,7 @@ def main():
     farosat.register(app)  # Farosat-agent (/farosat)
     sutuur.register(app)   # Sutuur-agent (/sutuur)
     admin.register(app)    # Boshqaruv paneli (/panel)
+    reklama.register(app)  # Rasmli reklama (/reklama)
     print("Bot ishga tushdi...")
     app.run_polling(allowed_updates=Update.ALL_TYPES)
 
