@@ -129,7 +129,9 @@ async def _test_taklifi(update, kod):
     ur = await _baza(baza.urinish_ol, kod, user.id)
     if ur and ur["tugadi"]:
         tugma = _ilova_tugma("Natijamni ko'rish", f"#t/{kod}")
-        izoh = "Siz bu testni yechgansiz — natijangiz va reyting:"
+        izoh = ("Siz bu testni yechgansiz — natijangiz va reyting.\n\n"
+                "Endi o'zingiz ham test tuzing: do'stlaringiz sizni qanchalik "
+                "bilishini sinab ko'ring!")
     else:
         tugma = _ilova_tugma("Testni boshlash", f"#t/{kod}")
         ism = sozlama.ism_b(test["ism"])
@@ -139,7 +141,8 @@ async def _test_taklifi(update, kod):
     rasm = await asyncio.to_thread(kartalar.taklif_karta, test["ism"],
                                    sozlama.BOT_NOMI, len(test["savollar"]))
     await update.message.reply_photo(rasm, caption=izoh,
-                                     reply_markup=_klaviatura([tugma]))
+                                     reply_markup=_klaviatura(
+                                         [tugma], [_ilova_tugma("O'z testimni tuzish", "#yarat")]))
 
 
 async def cmd_mening(update: Update, context: ContextTypes.DEFAULT_TYPE):
@@ -189,9 +192,12 @@ async def on_inline(update: Update, context: ContextTypes.DEFAULT_TYPE):
             id=f"t_{kod}", photo_url=rasm, thumbnail_url=rasm,
             title=f"{sozlama.ism_b(test['ism'])}ni qanchalik bilasiz?",
             caption=f"{sozlama.ism_b(test['ism'])}ni qanchalik bilasiz?\n"
-                    f"{len(test['savollar'])} ta savol — sinab ko'ring!",
-            reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton(
-                "Testni yechish", url=sozlama.test_havolasi(kod))]])))
+                    f"{len(test['savollar'])} ta savol — sinab ko'ring!\n\n"
+                    "Yechib bo'lgach, o'zingiz ham test tuzing: do'stlaringiz sizni qanchalik bilishini sinab ko'ring!",
+            reply_markup=InlineKeyboardMarkup([
+                [InlineKeyboardButton("Testni yechish", url=sozlama.test_havolasi(kod))],
+                [InlineKeyboardButton("O'z testimni tuzish",
+                                      url=f"https://t.me/{sozlama.BOT_NOMI}?start=yarat")]])))
     try:
         await iq.answer(natijalar, cache_time=30, is_personal=True)
     except Exception as e:
