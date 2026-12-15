@@ -29,7 +29,7 @@ from urllib.parse import parse_qsl, quote
 from aiohttp import web
 from telegram import (InlineKeyboardButton, InlineKeyboardMarkup,
                       InlineQueryResultPhoto, WebAppInfo)
-from telegram.error import Forbidden
+from telegram.error import BadRequest, Forbidden, NetworkError, TimedOut
 
 import baza
 import kartalar
@@ -215,13 +215,32 @@ async def _azomi(k, uid, yangila):
     kalit = (uid, k["chat_id"])
     if not yangila and _obuna_kesh.get(kalit, 0) > hozir:
         return True
-    try:
-        a = await _app.bot.get_chat_member(k["chat_id"], uid)
-    except Exception as e:
+    a = xato = None
+    for urinish in range(2):
+        try:
+            a = await _app.bot.get_chat_member(k["chat_id"], uid)
+            break
+        except (BadRequest, Forbidden) as e:
+            # Haqiqiy sozlama xatosi: bot kanalda admin emas, kanal topilmadi.
+            xato = e
+            break
+        except (TimedOut, NetworkError) as e:
+            # Telegram bilan aloqa bir lahzaga uzildi (masalan httpx.ConnectError).
+            # Bu kanal sozlamasi xatosi emas: bir marta qayta urinamiz,
+            # bo'lmasa o'tkazib yuboramiz va adminni bezovta qilmaymiz.
+            if urinish == 0:
+                await asyncio.sleep(1)
+                continue
+            log.warning("Obunani tekshirishda tarmoq xatosi (%s): %s", k["nomi"], e)
+            return True
+        except Exception as e:
+            xato = e
+            break
+    if a is None:
         # Tekshirib bo'lmasa (bot admin emas) — o'tkazamiz: sozlama xatosi
         # tufayli hech kim test tuza olmay qolmasin. Admin ogohlantiriladi.
-        log.error("Obunani tekshirib bo'lmadi (%s): %s", k["nomi"], e)
-        await _adminni_ogohlantir(k, e)
+        log.error("Obunani tekshirib bo'lmadi (%s): %s", k["nomi"], xato)
+        await _adminni_ogohlantir(k, xato)
         return True
     ok = a.status in AZO_HOLATLARI or (a.status == "restricted"
                                        and getattr(a, "is_member", False))
