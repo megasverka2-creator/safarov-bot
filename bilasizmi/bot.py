@@ -37,12 +37,15 @@ from telegram import (BotCommand, BotCommandScopeChat, BotCommandScopeDefault,
                       InlineQueryResultPhoto, MenuButtonWebApp, Update,
                       WebAppInfo)
 from telegram.error import Forbidden, RetryAfter
-from telegram.ext import (Application, BaseUpdateProcessor, CommandHandler,
+from telegram.ext import (Application, BaseUpdateProcessor, CallbackQueryHandler,
+                          CommandHandler,
                           ContextTypes, InlineQueryHandler, MessageHandler,
                           filters)
 
+import anonim
 import baza
 import eski
+import kanal
 import kartalar
 import server
 import sozlama
@@ -102,11 +105,18 @@ async def cmd_start(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if arg.startswith("q_"):
         await _test_taklifi(update, arg[2:].upper()[:16])
         return
+    if arg.startswith("a_"):
+        await anonim.savol_boshla(update, context, arg[2:])
+        return
+    if arg == "anonim":
+        await anonim.cmd_anonim(update, context)
+        return
     await update.message.reply_text(
         XUSH.format(ism=_ism(user)),
         reply_markup=_klaviatura(
-            [_ilova_tugma("✨ Test yaratish", "#yarat")],
-            [_ilova_tugma("📊 Mening testlarim", "#mening")]))
+            [_ilova_tugma("🧩 Test tuzish", "#yarat")],
+            [_ilova_tugma("📊 Mening testlarim", "#mening")],
+            [InlineKeyboardButton("🤫 Anonim savollar", callback_data="an:menu")]))
 
 
 async def _test_taklifi(update, kod):
@@ -116,7 +126,7 @@ async def _test_taklifi(update, kod):
         await update.message.reply_text(
             "😕 Bu test topilmadi yoki muallif uni o'chirgan.\n\n"
             "O'zingiz test yaratib, do'stlaringizni sinab ko'ring!",
-            reply_markup=_klaviatura([_ilova_tugma("✨ Test yaratish", "#yarat")]))
+            reply_markup=_klaviatura([_ilova_tugma("🧩 Test tuzish", "#yarat")]))
         return
     if test["egasi"] == user.id:
         await update.message.reply_text(
@@ -150,19 +160,22 @@ async def cmd_mening(update: Update, context: ContextTypes.DEFAULT_TYPE):
         matn = "📊 Testlaringiz:\n\n" + "\n".join(qatorlar)
     await update.message.reply_text(matn, reply_markup=_klaviatura(
         [_ilova_tugma("📊 Batafsil", "#mening")],
-        [_ilova_tugma("✨ Yangi test", "#yarat")]))
+        [_ilova_tugma("🧩 Yangi test tuzish", "#yarat")]))
 
 
 async def cmd_yordam(update: Update, context: ContextTypes.DEFAULT_TYPE):
     await update.message.reply_text(
         "❓ Qanday ishlaydi?\n\n"
-        "• «Test yaratish» ni bosing va 10 ta savolga o'zingiz haqingizda "
+        "• «Test tuzish» ni bosing va 10 ta savolga o'zingiz haqingizda "
         "javob bering. Savolni almashtirish yoki o'zingiz yozish mumkin.\n"
         "• Tayyor testni do'stlaringizga yuboring.\n"
         "• Har kim bitta testni bir marta yechadi. Kim yechsa, sizga xabar "
         "keladi va reyting yangilanadi.\n\n"
-        "Hammasi pastdagi «Ochish» tugmasi orqali.",
-        reply_markup=_klaviatura([_ilova_tugma("✨ Test yaratish", "#yarat")]))
+        "🤫 Anonim savollar — /anonim: shaxsiy savol qutisi yoki kanalingiz "
+        "uchun anonim savol-javob.",
+        reply_markup=_klaviatura([_ilova_tugma("🧩 Test tuzish", "#yarat")],
+                                 [InlineKeyboardButton("🤫 Anonim savollar",
+                                                       callback_data="an:menu")]))
 
 
 # ======================================================================
@@ -209,7 +222,9 @@ async def cmd_stats(update: Update, context: ContextTypes.DEFAULT_TYPE):
         f"🚫 Botni bloklagan: {s['bloklagan']}\n"
         f"🧩 Testlar: {s['test']} (24 soatda +{s['test_24s']})\n"
         f"✅ Yechilgan: {s['yechilgan']} (24 soatda +{s['yechilgan_24s']})\n"
-        f"🎯 O'rtacha ball: {s['ortacha_ball'] if s['ortacha_ball'] is not None else '—'}")
+        f"🎯 O'rtacha ball: {s['ortacha_ball'] if s['ortacha_ball'] is not None else '—'}\n\n"
+        f"🤫 Savol qutilari: {s['quti']} (kanalga ulangan: {s['quti_kanal']})\n"
+        f"📩 Anonim savollar: {s['anon_savol']} (javob berilgan: {s['anon_javob']})")
 
 
 _tarqatma = {"vazifa": None}
@@ -360,10 +375,12 @@ class FoydalanuvchiNavbati(BaseUpdateProcessor):
 BUYRUQLAR = [
     BotCommand("start", "Bosh sahifa"),
     BotCommand("mening", "Mening testlarim"),
+    BotCommand("anonim", "Anonim savollar"),
     BotCommand("yordam", "Qanday ishlaydi?"),
 ]
 ADMIN_BUYRUQLAR = BUYRUQLAR + [
     BotCommand("stats", "Statistika"),
+    BotCommand("kanallar", "Majburiy kanallar"),
     BotCommand("xabar", "Hammaga xabar"),
     BotCommand("zaxira", "Baza nusxasi"),
     BotCommand("import", "Eski testlarni ko'chirish"),
@@ -386,10 +403,132 @@ async def post_init(app: Application):
                 ADMIN_BUYRUQLAR, scope=BotCommandScopeChat(sozlama.ADMIN_ID))
     except Exception as e:
         log.warning("Menyu/buyruqlar o'rnatilmadi: %s", e)
+    await _kanallarni_tekshir(app, men.id)
     if not url:
         log.error("WEBAPP_URL ham, RAILWAY_PUBLIC_DOMAIN ham yo'q — "
                   "Mini App ochilmaydi. Railway'da domen yarating.")
     log.info("@%s ishga tushdi. Mini App: %s", men.username, url or "-")
+
+
+# ======================================================================
+# MAJBURIY KANALLAR (admin) — test tuzish va savol qutisi ochishdan oldin
+# ======================================================================
+KANAL_QOSHISH_YORDAMI = (
+    "Qo'shish:\n"
+    "1. Botni kanalga ADMIN qiling (alohida huquq shart emas; yopiq kanal "
+    "bo'lsa — «Havola orqali taklif qilish»).\n"
+    "2. /kanal_qosh @kanal — yoki kanaldan istalgan postni shu yerga forward qiling."
+)
+
+
+async def cmd_kanallar(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    if not _admin(update):
+        return
+    await _kanallar_royxati(update.effective_message)
+
+
+async def _kanallar_royxati(xabar, tahrir=False):
+    royxat = await _baza(baza.kanallar)
+    if royxat:
+        matn = ("📢 Majburiy kanallar — test tuzish va savol qutisi ochish uchun "
+                "shularga obuna so'raladi:\n\n"
+                + "\n".join(f"• {k['nomi']} — {k['havola']}" for k in royxat)
+                + "\n\nO'chirish uchun pastdagi tugmani bosing.\n\n" + KANAL_QOSHISH_YORDAMI)
+        kb = InlineKeyboardMarkup([[InlineKeyboardButton(f"❌ {k['nomi']}",
+                                                         callback_data=f"kch:{k['chat_id']}")]
+                                   for k in royxat])
+    else:
+        matn = ("📢 Majburiy kanal yo'q — hozir obuna so'ralmaydi.\n\n"
+                + KANAL_QOSHISH_YORDAMI)
+        kb = None
+    if tahrir:
+        await xabar.edit_text(matn, reply_markup=kb, disable_web_page_preview=True)
+    else:
+        await xabar.reply_text(matn, reply_markup=kb, disable_web_page_preview=True)
+
+
+async def _majburiy_qosh(xabar, bot, ref):
+    try:
+        k = await kanal.kanal_malumoti(bot, ref)
+    except baza.Xato as e:
+        await xabar.reply_text(e.matn)
+        return
+    await _baza(baza.kanal_qosh, k["chat_id"], k["username"], k["nomi"], k["havola"])
+    server.kanallarni_yangila()
+    await xabar.reply_text(
+        f"✅ «{k['nomi']}» majburiy kanallarga qo'shildi.\n"
+        "Endi test tuzish va savol qutisi ochish uchun shu kanalga obuna so'raladi.\n\n"
+        "Ro'yxat: /kanallar")
+
+
+async def cmd_kanal_qosh(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    if not _admin(update):
+        return
+    ref = kanal.ref_ajrat(" ".join(context.args))
+    if not ref:
+        await update.message.reply_text("Shunday yozing:  /kanal_qosh @kanal\n\n"
+                                        + KANAL_QOSHISH_YORDAMI)
+        return
+    await _majburiy_qosh(update.message, context.bot, ref)
+
+
+async def on_kanal_tugma(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    """kch:<id> — majburiy kanalni o'chirish; kfw:o:<id> — qo'shish."""
+    q = update.callback_query
+    if not sozlama.ADMIN_ID or q.from_user.id != sozlama.ADMIN_ID:
+        return await q.answer()
+    qism = q.data.split(":")
+    try:
+        chat_id = int(qism[-1])
+    except ValueError:
+        return await q.answer()
+    if qism[0] == "kch":
+        await _baza(baza.kanal_ochir, chat_id)
+        server.kanallarni_yangila()
+        await q.answer("O'chirildi")
+        return await _kanallar_royxati(q.message, tahrir=True)
+    await q.answer()
+    await _majburiy_qosh(q.message, context.bot, chat_id)
+
+
+async def on_forward(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    """Kanaldan forward qilingan post: admin — tanlaydi, boshqalar — anonim savol."""
+    chat = kanal.forward_kanali(update.message)
+    if chat is None:
+        return
+    if _admin(update):
+        await update.message.reply_text(
+            f"«{chat.title}» — nima qilamiz?",
+            reply_markup=InlineKeyboardMarkup([
+                [InlineKeyboardButton("📢 Majburiy obuna kanali qilish",
+                                      callback_data=f"kfw:o:{chat.id}")],
+                [InlineKeyboardButton("🤫 Anonim savollarni yoqish",
+                                      callback_data=f"an:ulash:{chat.id}")]]))
+        return
+    await anonim.kanal_forward(update, context, chat)
+
+
+async def _kanallarni_tekshir(app, bot_id):
+    """Ishga tushganda: bot har bir majburiy kanalda admin ekanini tekshiradi."""
+    muammolar = []
+    for k in await _baza(baza.kanallar):
+        try:
+            a = await app.bot.get_chat_member(k["chat_id"], bot_id)
+            if a.status in kanal.ADMINLAR:
+                continue
+            muammolar.append(f"• {k['nomi']}: bot admin emas")
+        except Exception as e:
+            muammolar.append(f"• {k['nomi']}: {e}")
+    if muammolar and sozlama.ADMIN_ID:
+        log.error("Majburiy kanallar: %s", muammolar)
+        try:
+            await app.bot.send_message(
+                sozlama.ADMIN_ID,
+                "⚠️ Bu kanallarda obunani tekshirib bo'lmaydi (bot admin emas). "
+                "Ular uchun obuna so'ralmayapti:\n\n" + "\n".join(muammolar)
+                + "\n\nRo'yxat: /kanallar")
+        except Exception:
+            pass
 
 
 async def on_xato(update, context: ContextTypes.DEFAULT_TYPE):
@@ -411,6 +550,11 @@ def main():
     app.add_handler(CommandHandler("import", cmd_import))
     app.add_handler(MessageHandler(filters.Document.ALL & filters.CaptionRegex(r"^/import"),
                                    on_import))
+    app.add_handler(CommandHandler("kanallar", cmd_kanallar))
+    app.add_handler(CommandHandler("kanal_qosh", cmd_kanal_qosh))
+    app.add_handler(CallbackQueryHandler(on_kanal_tugma, pattern=r"^(kch|kfw):"))
+    app.add_handler(MessageHandler(filters.ChatType.PRIVATE & filters.FORWARDED, on_forward))
+    anonim.register(app)
     app.add_handler(InlineQueryHandler(on_inline))
     app.add_error_handler(on_xato)
     app.run_polling(allowed_updates=Update.ALL_TYPES, drop_pending_updates=False)

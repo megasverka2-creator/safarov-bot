@@ -223,7 +223,7 @@ def natija_karta(ism, kim, ball, jami=10, yorliq="", orin=None,
 
     pastki = h - (300 if story else 190)
     sh = _shrift(ORTA, 40)
-    matn = "Siz-chi? O'z testingizni yarating"
+    matn = "Siz-chi? O'z testingizni tuzing"
     d.text(((w - sh.getlength(matn)) / 2, pastki), matn, font=sh, fill=OQ_XIRA)
     if bot_nomi:
         sh = _shrift(QALIN, 36)

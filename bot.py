@@ -90,7 +90,7 @@ CONTEST_PHOTO = os.environ.get("CONTEST_PHOTO", "")  # ixtiyoriy: kitob rasmi UR
 QUIZ_FILE = os.path.join(DATA_DIR, "quizzes.json")
 # Test endi alohida botda (repodagi bilasizmi/ papkasi). Railway'da shu
 # o'zgaruvchiga yangi botning username'i yozilsa, eski havolalar
-# (t.me/safarovblog_bot?start=q_KOD) va bu botdagi "test yaratish" yangi
+# (t.me/safarovblog_bot?start=q_KOD) va bu botdagi "test tuzish" yangi
 # botga yo'naltiriladi. Bo'sh bo'lsa — eski test avvalgidek shu yerda ishlaydi.
 YANGI_TEST_BOT = os.environ.get("YANGI_TEST_BOT", "").strip().lstrip("@")
 BLOG_URL = "https://t.me/safaroov_blog"   # blog/kanal — kuzatishga taklif
@@ -1012,7 +1012,7 @@ async def test_botiga_yonalt(update, kod=None):
         havola = f"https://t.me/{YANGI_TEST_BOT}?start=yarat"
         matn = ("🧩 «Meni qanchalik bilasiz?» endi alohida botda — yangi "
                 "savollar, reyting va chiroyli natija kartasi bilan 👇")
-        tugma = "✨ Test yaratish"
+        tugma = "🧩 Test tuzish"
     # update.get_bot(): miniapp.py yasaydigan sun'iy Update'da ham ishlaydi
     await update.get_bot().send_message(
         update.effective_chat.id, matn,
@@ -1024,7 +1024,7 @@ async def quiz_export(update, context):
     if update.effective_user.id != ADMIN_ID:
         return
     if not os.path.exists(QUIZ_FILE):
-        await update.message.reply_text("Hali birorta test yaratilmagan — ko'chiradigan narsa yo'q.")
+        await update.message.reply_text("Hali birorta test tuzilmagan — ko'chiradigan narsa yo'q.")
         return
     quizzes = load_json(QUIZ_FILE, {})
     with open(QUIZ_FILE, "rb") as f:

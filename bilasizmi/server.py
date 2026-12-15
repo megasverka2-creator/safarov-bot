@@ -173,6 +173,91 @@ async def _natija_bloki(test, uid, egasimi):
 
 
 # ======================================================================
+# MAJBURIY KANALLAR — test TUZISHdan oldin (yechish uchun shart emas)
+# Kanallarni admin botning o'zida boshqaradi: /kanallar, /kanal_qosh
+# ======================================================================
+OBUNA_KESH_SEK = 600            # obuna bo'lganni 10 daqiqa qayta so'ramaymiz
+_obuna_kesh = {}                # (uid, chat_id) -> muddat (faqat obunachilar)
+_kanal_kesh = {"royxat": None}
+_ogohlantirilgan = set()        # xatosi adminga aytilgan kanallar
+AZO_HOLATLARI = ("member", "administrator", "creator")
+
+
+async def kanallar():
+    if _kanal_kesh["royxat"] is None:
+        _kanal_kesh["royxat"] = await _baza(baza.kanallar)
+    return _kanal_kesh["royxat"]
+
+
+def kanallarni_yangila():
+    """bot.py kanal qo'shganda/o'chirganda chaqiradi."""
+    _kanal_kesh["royxat"] = None
+    _obuna_kesh.clear()
+    _ogohlantirilgan.clear()
+
+
+async def _adminni_ogohlantir(k, xato):
+    if k["chat_id"] in _ogohlantirilgan or _app is None or not sozlama.ADMIN_ID:
+        return
+    _ogohlantirilgan.add(k["chat_id"])
+    try:
+        await _app.bot.send_message(
+            sozlama.ADMIN_ID,
+            f"⚠️ «{k['nomi']}» kanaliga obunani tekshirib bo'lmadi: {xato}\n\n"
+            "Bot shu kanalda ADMIN ekanini tekshiring. Ungacha bu kanal "
+            "uchun obuna so'ralmaydi. Ro'yxat: /kanallar")
+    except Exception:
+        pass
+
+
+async def _azomi(k, uid, yangila):
+    hozir = time.monotonic()
+    kalit = (uid, k["chat_id"])
+    if not yangila and _obuna_kesh.get(kalit, 0) > hozir:
+        return True
+    try:
+        a = await _app.bot.get_chat_member(k["chat_id"], uid)
+    except Exception as e:
+        # Tekshirib bo'lmasa (bot admin emas) — o'tkazamiz: sozlama xatosi
+        # tufayli hech kim test tuza olmay qolmasin. Admin ogohlantiriladi.
+        log.error("Obunani tekshirib bo'lmadi (%s): %s", k["nomi"], e)
+        await _adminni_ogohlantir(k, e)
+        return True
+    ok = a.status in AZO_HOLATLARI or (a.status == "restricted"
+                                       and getattr(a, "is_member", False))
+    if ok:
+        if len(_obuna_kesh) > 100000:
+            _obuna_kesh.clear()
+        _obuna_kesh[kalit] = hozir + OBUNA_KESH_SEK
+    else:
+        _obuna_kesh.pop(kalit, None)
+    return ok
+
+
+async def obuna_holati(uid, yangila=False):
+    """[{nomi, havola, obuna}] — har majburiy kanal bo'yicha."""
+    royxat = await kanallar()
+    if not royxat or _app is None:
+        return []
+    natija = await asyncio.gather(*(_azomi(k, uid, yangila) for k in royxat))
+    return [{"nomi": k["nomi"], "havola": k["havola"], "obuna": ok}
+            for k, ok in zip(royxat, natija)]
+
+
+async def obuna_bormi(uid, yangila=False):
+    return all(k["obuna"] for k in await obuna_holati(uid, yangila))
+
+
+async def api_obuna(request):
+    user = _kim(request)
+    if not user:
+        return _xato("Imzo tekshiruvidan o'tmadi", 401, "imzo")
+    holat = await obuna_holati(int(user["id"]), request.query.get("yangila") == "1")
+    return _javob({"kerak": bool(holat), "obuna": all(k["obuna"] for k in holat),
+                   "kanallar": holat})
+
+
+# ======================================================================
 # API
 # ======================================================================
 async def api_men(request):
@@ -209,6 +294,8 @@ async def api_yarat(request):
         data = await request.json()
     except Exception:
         return _xato("So'rov noto'g'ri")
+    if not await obuna_bormi(uid):
+        return _xato("Test tuzish uchun avval kanallarga obuna bo'ling.", 403, "obuna")
     try:
         kod = await _baza(baza.test_yarat, uid, data.get("ism") or _ism(user),
                           data.get("savollar"))
@@ -328,7 +415,7 @@ async def api_ulash(request):
                 f"Siz-chi? Sinab ko'ring 👇")
         rasm = f"karta/n/{kod}/{uid}/{_karta_imzo(kod, uid)}.jpg"
         tugmalar = [[InlineKeyboardButton(f"🤔 {ism}ni bilasizmi?", url=havola)],
-                    [InlineKeyboardButton("✨ O'z testimni yaratish",
+                    [InlineKeyboardButton("🧩 O'z testimni tuzish",
                                           url=f"https://t.me/{sozlama.BOT_NOMI}?start=yarat")]]
     else:
         matn = (f"{ism}ni qanchalik bilasiz? 🤔\n"
@@ -489,6 +576,7 @@ def ilova():
     s.router.add_get("/salomatlik", salomatlik)
     s.router.add_get("/api/men", api_men)
     s.router.add_get("/api/bank", api_bank)
+    s.router.add_get("/api/obuna", api_obuna)
     s.router.add_post("/api/yarat", api_yarat)
     s.router.add_get("/api/test/{kod}", api_test)
     s.router.add_post("/api/javob", api_javob)

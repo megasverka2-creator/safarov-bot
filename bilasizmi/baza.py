@@ -86,6 +86,44 @@ def init():
         );
         CREATE INDEX IF NOT EXISTS urinishlar_reyting
             ON urinishlar(kod, tugadi, ball DESC, tugatildi);
+        CREATE TABLE IF NOT EXISTS kanallar (
+            chat_id INTEGER PRIMARY KEY,
+            username TEXT,
+            nomi TEXT,
+            havola TEXT NOT NULL,
+            qoshildi INTEGER
+        );
+        -- ANONIM SAVOLLAR: quti — shaxsiy (kanal_id NULL) yoki kanalga ulangan
+        CREATE TABLE IF NOT EXISTS qutilar (
+            kod TEXT PRIMARY KEY,
+            egasi INTEGER NOT NULL,
+            nomi TEXT NOT NULL,
+            kanal_id INTEGER,
+            kanal_username TEXT,
+            yaratildi INTEGER,
+            faol INTEGER DEFAULT 1
+        );
+        CREATE INDEX IF NOT EXISTS qutilar_egasi ON qutilar(egasi);
+        CREATE UNIQUE INDEX IF NOT EXISTS qutilar_kanal ON qutilar(kanal_id)
+            WHERE kanal_id IS NOT NULL;
+        CREATE TABLE IF NOT EXISTS anon_savollar (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            kod TEXT NOT NULL,
+            yuboruvchi INTEGER NOT NULL,
+            matn TEXT NOT NULL,
+            holat TEXT DEFAULT 'yangi',
+            javob TEXT,
+            yaratildi INTEGER,
+            javob_vaqti INTEGER,
+            post_id INTEGER
+        );
+        CREATE INDEX IF NOT EXISTS anon_kod ON anon_savollar(kod, holat);
+        CREATE INDEX IF NOT EXISTS anon_yuboruvchi ON anon_savollar(yuboruvchi, yaratildi);
+        CREATE TABLE IF NOT EXISTS anon_blok (
+            kod TEXT NOT NULL,
+            uid INTEGER NOT NULL,
+            PRIMARY KEY (kod, uid)
+        );
         """)
         c.commit()
 
@@ -193,7 +231,7 @@ def test_yarat(egasi, ism, savollar, kunlik_chegara=20):
             (egasi, _hozir() - 86400)).fetchone()[0]
         if bugun >= kunlik_chegara:
             c.rollback()
-            raise Xato("chegara", "Bugun juda ko'p test yaratdingiz. Ertaga urinib ko'ring.")
+            raise Xato("chegara", "Bugun juda ko'p test tuzdingiz. Ertaga urinib ko'ring.")
         kod = _yangi_kod(c)
         c.execute("INSERT INTO testlar (kod, egasi, ism, savollar, yaratildi) "
                   "VALUES (?,?,?,?,?)",
@@ -366,6 +404,35 @@ def baho_karta(ball, jami=SAVOL_SONI):
 
 
 # ======================================================================
+# MAJBURIY KANALLAR — test tuzishdan oldin obuna so'raladi
+# ======================================================================
+def kanal_qosh(chat_id, username, nomi, havola):
+    with closing(ulan()) as c:
+        c.execute("INSERT INTO kanallar (chat_id, username, nomi, havola, qoshildi) "
+                  "VALUES (?,?,?,?,?) ON CONFLICT(chat_id) DO UPDATE SET "
+                  "username=excluded.username, nomi=excluded.nomi, havola=excluded.havola",
+                  # millisoniya: bir soniyada qo'shilganlar ham tartibini saqlaydi
+                  (int(chat_id), username, toza_matn(nomi, 64), havola,
+                   int(time.time() * 1000)))
+        c.commit()
+
+
+def kanal_ochir(chat_id):
+    with closing(ulan()) as c:
+        n = c.execute("DELETE FROM kanallar WHERE chat_id=?", (int(chat_id),)).rowcount
+        c.commit()
+        return n > 0
+
+
+def kanallar():
+    with closing(ulan()) as c:
+        return [{"chat_id": i, "username": u, "nomi": n or (f"@{u}" if u else "Kanal"),
+                 "havola": h}
+                for i, u, n, h in c.execute(
+                    "SELECT chat_id, username, nomi, havola FROM kanallar ORDER BY qoshildi")]
+
+
+# ======================================================================
 # STATISTIKA va KO'CHIRISH
 # ======================================================================
 def statistika():
@@ -382,6 +449,10 @@ def statistika():
             "yechilgan": bir("SELECT COUNT(*) FROM urinishlar WHERE tugadi=1"),
             "yechilgan_24s": bir("SELECT COUNT(*) FROM urinishlar WHERE tugatildi>?", kun),
             "ortacha_ball": bir("SELECT ROUND(AVG(ball),1) FROM urinishlar WHERE tugadi=1"),
+            "quti": bir("SELECT COUNT(*) FROM qutilar WHERE faol=1"),
+            "quti_kanal": bir("SELECT COUNT(*) FROM qutilar WHERE faol=1 AND kanal_id IS NOT NULL"),
+            "anon_savol": bir("SELECT COUNT(*) FROM anon_savollar"),
+            "anon_javob": bir("SELECT COUNT(*) FROM anon_savollar WHERE holat='javob'"),
         }
 
 

@@ -10,6 +10,9 @@ SOZLAMALAR — Railway → Variables
                  (RAILWAY_PUBLIC_DOMAIN) olinadi — odatda yozish shart emas.
   HOMIY_KANAL  — ixtiyoriy: natija sahifasi tagida kichik havola
                  (masalan @safaroov_blog). Bo'sh bo'lsa — hech narsa chiqmaydi.
+
+MAJBURIY KANALLAR Railway'da emas, botning o'zida boshqariladi (admin):
+  /kanallar, /kanal_qosh @kanal yoki kanaldan postni botga forward qiling.
 """
 
 import os
