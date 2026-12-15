@@ -41,7 +41,7 @@ Botda ikki xizmat bor:
 1. Eski botda: `/quiz_export` buyrug'i `quizzes.json` faylini yuboradi.
 2. Yangi botga shu faylni yuboring, izohiga (caption) `/import` deb yozing.
 3. Eski bot servisida `YANGI_TEST_BOT` = yangi botning username'ini qo'ying.
-   Shundan keyin eski havolalar va eski botdagi "test yaratish" yangi botga
+   Shundan keyin eski havolalar va eski botdagi "test tuzish" yangi botga
    yo'naltiriladi.
 
 ## Majburiy kanallar (test tuzish va savol qutisi ochishdan oldin)
