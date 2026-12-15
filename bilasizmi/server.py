@@ -1,0 +1,515 @@
+# -*- coding: utf-8 -*-
+"""
+SERVER — Mini App (index.html), uning API'si va ulashish rasmlari.
+
+Bot bilan BITTA jarayonda, bitta asyncio halqasida ishlaydi (bot.py
+post_init ichida ishga tushiradi). Baza ishlari asyncio.to_thread orqali
+— server ham, bot ham hech qachon qotmaydi.
+
+XAVFSIZLIK
+  * Har /api/ so'rovida Telegram initData imzosi tekshiriladi (bot tokeni
+    bilan HMAC) — foydalanuvchi ID'sini soxtalashtirib bo'lmaydi.
+  * To'g'ri javoblar mijozga oldindan berilmaydi (baza.javob_ber).
+  * Har foydalanuvchiga so'rov chegarasi.
+  * Natija rasmi manzilida imzo bor — birovning natijasini taxmin qilib
+    ochib bo'lmaydi. Taklif rasmi ochiq: u baribir do'stlarga yuboriladi.
+"""
+
+import asyncio
+import hashlib
+import hmac
+import json
+import logging
+import os
+import time
+import uuid
+from collections import OrderedDict, defaultdict, deque
+from urllib.parse import parse_qsl, quote
+
+from aiohttp import web
+from telegram import (InlineKeyboardButton, InlineKeyboardMarkup,
+                      InlineQueryResultPhoto, WebAppInfo)
+from telegram.error import Forbidden
+
+import baza
+import kartalar
+import sozlama
+from savollar import SAVOL_SONI, bank_json
+
+log = logging.getLogger(__name__)
+
+ILDIZ = os.path.dirname(os.path.abspath(__file__))
+INDEX = os.path.join(ILDIZ, "index.html")
+
+_app = None            # python-telegram-bot Application
+_runner = None
+
+
+# ======================================================================
+# IMZO
+# ======================================================================
+def initdata_tekshir(init_data):
+    """Telegram Mini App imzosi. Qaytadi: (user dict, start_param) yoki None."""
+    if not init_data or not sozlama.TOKEN:
+        return None
+    try:
+        juftlar = dict(parse_qsl(init_data, keep_blank_values=True))
+    except Exception:
+        return None
+    imzo = juftlar.pop("hash", None)
+    if not imzo:
+        return None
+    satr = "\n".join(f"{k}={juftlar[k]}" for k in sorted(juftlar))
+    maxfiy = hmac.new(b"WebAppData", sozlama.TOKEN.encode(), hashlib.sha256).digest()
+    kutilgan = hmac.new(maxfiy, satr.encode(), hashlib.sha256).hexdigest()
+    if not hmac.compare_digest(kutilgan, imzo):
+        return None
+    try:
+        if time.time() - int(juftlar.get("auth_date", "0")) > sozlama.IMZO_MUDDATI:
+            return None
+        user = json.loads(juftlar.get("user") or "{}")
+    except Exception:
+        return None
+    if not user.get("id"):
+        return None
+    return user, juftlar.get("start_param", "")
+
+
+def _kim(request):
+    natija = initdata_tekshir(request.headers.get("X-Init-Data", ""))
+    return natija[0] if natija else None
+
+
+def _ism(user):
+    return (user.get("first_name") or user.get("username") or "Do'st").strip()
+
+
+def _karta_imzo(kod, uid):
+    xom = f"natija:{kod}:{uid}".encode()
+    return hmac.new(sozlama.TOKEN.encode(), xom, hashlib.sha256).hexdigest()[:20]
+
+
+def _javob(data, status=200):
+    return web.json_response(data, status=status,
+                             dumps=lambda d: json.dumps(d, ensure_ascii=False))
+
+
+def _xato(matn, status=400, kod="xato"):
+    return _javob({"xato": matn, "kod": kod}, status)
+
+
+# ======================================================================
+# SO'ROV CHEGARASI (xotirada, har foydalanuvchiga)
+# ======================================================================
+_sorovlar = defaultdict(deque)
+CHEGARALAR = {          # tur: (necha, soniya)
+    "umumiy": (240, 60),
+    "yarat": (8, 60),
+    "javob": (60, 60),
+    "ulash": (20, 60),
+}
+
+
+def _chegara_ok(uid, tur):
+    necha, oyna = CHEGARALAR[tur]
+    q = _sorovlar[(uid, tur)]
+    hozir = time.monotonic()
+    while q and hozir - q[0] > oyna:
+        q.popleft()
+    if len(q) >= necha:
+        return False
+    q.append(hozir)
+    if len(_sorovlar) > 20000:          # xotira cheksiz o'smasin
+        for k in [k for k, v in _sorovlar.items() if not v][:10000]:
+            _sorovlar.pop(k, None)
+    return True
+
+
+def _sekin():
+    return _xato("Juda tez! Bir oz kutib, qayta urinib ko'ring.", 429, "chegara")
+
+
+# ======================================================================
+# YORDAMCHI
+# ======================================================================
+async def _baza(fn, *a, **kw):
+    return await asyncio.to_thread(fn, *a, **kw)
+
+
+def _ochiq_url(yol):
+    """Telegram serveri yuklab oladigan to'liq manzil (rasmlar uchun)."""
+    asos = sozlama.webapp_url()
+    return asos + yol.lstrip("/") if asos else ""
+
+
+async def _natija_bloki(test, uid, egasimi):
+    """Natija sahifasi uchun: reyting, ko'rib chiqish, ball."""
+    limit = 200 if egasimi else 10
+    royxat, orin, jami = await _baza(baza.reyting, test["kod"], limit, uid)
+    blok = {
+        "reyting": [{"ism": r["ism"], "ball": r["ball"], "men": r["uid"] == uid}
+                    for r in royxat],
+        "oynadi": jami,
+        "jami": len(test["savollar"]),
+    }
+    if egasimi:
+        balllar = [r["ball"] for r in royxat]
+        blok["ortacha"] = round(sum(balllar) / len(balllar), 1) if balllar else None
+        blok["savollar"] = test["savollar"]
+        return blok
+    ur = await _baza(baza.urinish_ol, test["kod"], uid)
+    if not ur or not ur["tugadi"]:
+        return None
+    blok.update({
+        "ball": ur["ball"], "orin": orin,
+        "baho": baza.baho(ur["ball"], len(test["savollar"])),
+        "karta": f"karta/n/{test['kod']}/{uid}/{_karta_imzo(test['kod'], uid)}.jpg",
+    })
+    if ur["javoblar"] is not None:       # eski botdan ko'chganlarda javoblar yo'q
+        blok["korib_chiqish"] = [
+            {"s": sv["s"], "v": sv["v"], "t": sv["t"], "j": j}
+            for sv, j in zip(test["savollar"], ur["javoblar"])]
+    return blok
+
+
+# ======================================================================
+# API
+# ======================================================================
+async def api_men(request):
+    user = _kim(request)
+    if not user:
+        return _xato("Imzo tekshiruvidan o'tmadi", 401, "imzo")
+    uid = int(user["id"])
+    await _baza(baza.foydalanuvchi_yoz, uid, _ism(user), user.get("username"),
+                "miniapp")
+    testlar = await _baza(baza.mening_testlarim, uid)
+    return _javob({
+        "ism": _ism(user),
+        "testlar": testlar,
+        "bot": sozlama.BOT_NOMI,
+        "savol_soni": SAVOL_SONI,
+        "homiy": sozlama.HOMIY_KANAL,
+    })
+
+
+async def api_bank(request):
+    if not _kim(request):
+        return _xato("Imzo tekshiruvidan o'tmadi", 401, "imzo")
+    return _javob({"bank": bank_json()})
+
+
+async def api_yarat(request):
+    user = _kim(request)
+    if not user:
+        return _xato("Imzo tekshiruvidan o'tmadi", 401, "imzo")
+    uid = int(user["id"])
+    if not _chegara_ok(uid, "yarat"):
+        return _sekin()
+    try:
+        data = await request.json()
+    except Exception:
+        return _xato("So'rov noto'g'ri")
+    try:
+        kod = await _baza(baza.test_yarat, uid, data.get("ism") or _ism(user),
+                          data.get("savollar"))
+    except baza.Xato as e:
+        return _xato(e.matn, 400, e.kod)
+    log.info("Yangi test %s (egasi %s)", kod, uid)
+    return _javob({"kod": kod, "havola": sozlama.test_havolasi(kod)})
+
+
+async def api_test(request):
+    user = _kim(request)
+    if not user:
+        return _xato("Imzo tekshiruvidan o'tmadi", 401, "imzo")
+    uid = int(user["id"])
+    test = await _baza(baza.test_ol, request.match_info["kod"])
+    if not test or not test["faol"]:
+        return _xato("Bu test topilmadi yoki o'chirilgan.", 404, "topilmadi")
+    egasimi = test["egasi"] == uid
+    javob = {
+        "kod": test["kod"], "ism": test["ism"], "egasimi": egasimi,
+        "soni": len(test["savollar"]),
+        "havola": sozlama.test_havolasi(test["kod"]),
+        "karta": f"karta/t/{test['kod']}.jpg",
+        "homiy": sozlama.HOMIY_KANAL,
+    }
+    if egasimi:
+        javob["natija"] = await _natija_bloki(test, uid, True)
+        return _javob(javob)
+    javob["savollar"] = [{"s": sv["s"], "v": sv["v"]} for sv in test["savollar"]]
+    ur = await _baza(baza.urinish_ol, test["kod"], uid)
+    javob["urinish"] = ({"javoblar": len(ur["javoblar"] or []), "tugadi": ur["tugadi"]}
+                        if ur else None)
+    if ur and ur["tugadi"]:
+        javob["natija"] = await _natija_bloki(test, uid, False)
+    return _javob(javob)
+
+
+async def api_javob(request):
+    user = _kim(request)
+    if not user:
+        return _xato("Imzo tekshiruvidan o'tmadi", 401, "imzo")
+    uid = int(user["id"])
+    if not _chegara_ok(uid, "javob"):
+        return _sekin()
+    try:
+        data = await request.json()
+        kod = str(data.get("kod", ""))[:16].upper()
+    except Exception:
+        return _xato("So'rov noto'g'ri")
+    try:
+        natija = await _baza(baza.javob_ber, kod, uid, _ism(user),
+                             data.get("i"), data.get("tanlov"))
+    except baza.Xato as e:
+        return _xato(e.matn, 409 if e.kod in ("tartib", "tugagan") else 400, e.kod)
+    if natija["tugadi"]:
+        test = await _baza(baza.test_ol, kod)
+        natija["natija"] = await _natija_bloki(test, uid, False)
+        asyncio.create_task(_egasiga_xabar(test, user, natija["natija"]))
+    return _javob(natija)
+
+
+async def api_natija(request):
+    user = _kim(request)
+    if not user:
+        return _xato("Imzo tekshiruvidan o'tmadi", 401, "imzo")
+    uid = int(user["id"])
+    test = await _baza(baza.test_ol, request.match_info["kod"])
+    if not test:
+        return _xato("Bu test topilmadi.", 404, "topilmadi")
+    blok = await _natija_bloki(test, uid, test["egasi"] == uid)
+    if blok is None:
+        return _xato("Avval testni yeching.", 403, "yechilmagan")
+    return _javob(blok)
+
+
+async def api_ochir(request):
+    user = _kim(request)
+    if not user:
+        return _xato("Imzo tekshiruvidan o'tmadi", 401, "imzo")
+    try:
+        kod = str((await request.json()).get("kod", ""))[:16].upper()
+    except Exception:
+        return _xato("So'rov noto'g'ri")
+    ok = await _baza(baza.test_ochir, kod, int(user["id"]))
+    return _javob({"ok": ok}) if ok else _xato("Test topilmadi.", 404, "topilmadi")
+
+
+async def api_ulash(request):
+    """Mini App'dan ulashish uchun tayyor xabar (Telegram.WebApp.shareMessage).
+
+    Rasm + tugmali chiroyli xabar. Telegram eski bo'lsa yoki xabar
+    tayyorlanmasa — mijoz oddiy havola bilan ulashadi (zaxira yo'l)."""
+    user = _kim(request)
+    if not user:
+        return _xato("Imzo tekshiruvidan o'tmadi", 401, "imzo")
+    uid = int(user["id"])
+    if not _chegara_ok(uid, "ulash"):
+        return _sekin()
+    try:
+        data = await request.json()
+        kod = str(data.get("kod", ""))[:16].upper()
+        tur = data.get("tur")
+    except Exception:
+        return _xato("So'rov noto'g'ri")
+    test = await _baza(baza.test_ol, kod)
+    if not test or not test["faol"]:
+        return _xato("Bu test topilmadi.", 404, "topilmadi")
+    havola = sozlama.test_havolasi(kod)
+    ism = test["ism"]
+
+    if tur == "natija":
+        ur = await _baza(baza.urinish_ol, kod, uid)
+        if not ur or not ur["tugadi"]:
+            return _xato("Avval testni yeching.", 403, "yechilmagan")
+        jami = len(test["savollar"])
+        matn = (f"Men {ism}ni {ur['ball']}/{jami} bilar ekanman! 😎\n"
+                f"Siz-chi? Sinab ko'ring 👇")
+        rasm = f"karta/n/{kod}/{uid}/{_karta_imzo(kod, uid)}.jpg"
+        tugmalar = [[InlineKeyboardButton(f"🤔 {ism}ni bilasizmi?", url=havola)],
+                    [InlineKeyboardButton("✨ O'z testimni yaratish",
+                                          url=f"https://t.me/{sozlama.BOT_NOMI}?start=yarat")]]
+    else:
+        matn = (f"{ism}ni qanchalik bilasiz? 🤔\n"
+                f"{len(test['savollar'])} ta savol — sinab ko'ring!")
+        rasm = f"karta/t/{kod}.jpg"
+        tugmalar = [[InlineKeyboardButton("▶️ Testni yechish", url=havola)]]
+
+    zaxira = {"matn": matn, "havola": havola,
+              "ulash_url": f"https://t.me/share/url?url={quote(havola)}&text={quote(matn)}"}
+    rasm_url = _ochiq_url(rasm)
+    if _app is None or not rasm_url:
+        return _javob(zaxira)
+    try:
+        tayyor = await _app.bot.save_prepared_inline_message(
+            user_id=uid,
+            result=InlineQueryResultPhoto(
+                id=uuid.uuid4().hex, photo_url=rasm_url, thumbnail_url=rasm_url,
+                caption=matn, reply_markup=InlineKeyboardMarkup(tugmalar)),
+            allow_user_chats=True, allow_group_chats=True,
+            allow_channel_chats=True)
+        zaxira["id"] = tayyor.id
+    except Exception as e:
+        log.warning("Tayyor xabar saqlanmadi (zaxira havola ishlatiladi): %s", e)
+    return _javob(zaxira)
+
+
+# ======================================================================
+# EGASIGA XABAR — kimdir testni yechib bo'lganda
+# ======================================================================
+async def _egasiga_xabar(test, user, blok):
+    if _app is None:
+        return
+    url = sozlama.webapp_url()
+    tugma = (InlineKeyboardMarkup([[InlineKeyboardButton(
+        "📊 Natijalarni ko'rish", web_app=WebAppInfo(f"{url}#m/{test['kod']}"))]])
+        if url else None)
+    orin = f" — reytingda {blok['orin']}-o'rin" if blok.get("orin") else ""
+    matn = (f"🔔 {_ism(user)} sizni {blok['ball']}/{blok['jami']} bildi{orin}!\n"
+            f"Testingizni jami {blok['oynadi']} kishi yechdi.")
+    try:
+        await _app.bot.send_message(test["egasi"], matn, reply_markup=tugma)
+    except Forbidden:
+        await _baza(baza.bloklagan, test["egasi"])
+    except Exception as e:
+        log.warning("Egasiga xabar ketmadi (%s): %s", test["egasi"], e)
+
+
+# ======================================================================
+# RASMLAR
+# ======================================================================
+_rasm_kesh = OrderedDict()
+RASM_KESH_SONI = 300
+
+
+def _keshdan(kalit, yasash):
+    if kalit in _rasm_kesh:
+        _rasm_kesh.move_to_end(kalit)
+        return _rasm_kesh[kalit]
+    rasm = yasash()
+    _rasm_kesh[kalit] = rasm
+    while len(_rasm_kesh) > RASM_KESH_SONI:
+        _rasm_kesh.popitem(last=False)
+    return rasm
+
+
+def _rasm_javobi(baytlar):
+    return web.Response(body=baytlar, content_type="image/jpeg",
+                        headers={"Cache-Control": "public, max-age=86400"})
+
+
+async def karta_taklif(request):
+    kod = request.match_info["kod"].upper()[:16]
+    test = await _baza(baza.test_ol, kod)
+    if not test:
+        raise web.HTTPNotFound()
+    baytlar = await asyncio.to_thread(
+        _keshdan, ("t", kod, test["ism"]),
+        lambda: kartalar.taklif_karta(test["ism"], sozlama.BOT_NOMI,
+                                      len(test["savollar"])))
+    return _rasm_javobi(baytlar)
+
+
+async def karta_natija(request):
+    kod = request.match_info["kod"].upper()[:16]
+    try:
+        uid = int(request.match_info["uid"])
+    except ValueError:
+        raise web.HTTPNotFound()
+    if not hmac.compare_digest(request.match_info["imzo"], _karta_imzo(kod, uid)):
+        raise web.HTTPNotFound()
+    story = request.query.get("s") == "1"
+    test = await _baza(baza.test_ol, kod)
+    ur = await _baza(baza.urinish_ol, kod, uid)
+    if not test or not ur or not ur["tugadi"]:
+        raise web.HTTPNotFound()
+    _, orin, _ = await _baza(baza.reyting, kod, 1, uid)
+    ism_q = await _baza(baza.urinuvchi_ismi, kod, uid)
+    jami = len(test["savollar"])
+    baytlar = await asyncio.to_thread(
+        _keshdan, ("n", kod, uid, ur["ball"], orin, story),
+        lambda: kartalar.natija_karta(test["ism"], ism_q, ur["ball"], jami,
+                                      baza.baho_karta(ur["ball"], jami), orin,
+                                      sozlama.BOT_NOMI, story=story))
+    return _rasm_javobi(baytlar)
+
+
+# ======================================================================
+# SAHIFA va HIMOYA
+# ======================================================================
+CSP = (
+    "default-src 'self'; "
+    "script-src 'self' https://telegram.org 'unsafe-inline'; "
+    "style-src 'self' https://fonts.googleapis.com 'unsafe-inline'; "
+    "font-src https://fonts.gstatic.com; "
+    "img-src 'self' data:; "
+    "connect-src 'self'; "
+    "base-uri 'none'; form-action 'none'; "
+    "frame-ancestors https://web.telegram.org https://*.telegram.org"
+)
+
+
+async def sahifa(request):
+    return web.FileResponse(INDEX, headers={"Cache-Control": "no-cache"})
+
+
+async def salomatlik(request):
+    return web.Response(text="ok")
+
+
+@web.middleware
+async def himoya(request, handler):
+    if request.path.startswith("/api/"):
+        kim = _kim(request)
+        if kim and not _chegara_ok(int(kim["id"]), "umumiy"):
+            javob = _sekin()
+            javob.headers["Cache-Control"] = "no-store"
+            return javob
+    try:
+        javob = await handler(request)
+    except web.HTTPException:
+        raise
+    except Exception:
+        log.exception("Server xatosi: %s", request.path)
+        javob = _xato("Serverda xatolik. Birozdan keyin urinib ko'ring.", 500, "server")
+    javob.headers.setdefault("X-Content-Type-Options", "nosniff")
+    javob.headers.setdefault("Referrer-Policy", "no-referrer")
+    if request.path.startswith("/api/"):
+        javob.headers["Cache-Control"] = "no-store"
+    elif not request.path.startswith("/karta/"):
+        javob.headers.setdefault("Content-Security-Policy", CSP)
+    return javob
+
+
+def ilova():
+    s = web.Application(middlewares=[himoya], client_max_size=256 * 1024)
+    s.router.add_get("/", sahifa)
+    s.router.add_get("/index.html", sahifa)
+    s.router.add_get("/salomatlik", salomatlik)
+    s.router.add_get("/api/men", api_men)
+    s.router.add_get("/api/bank", api_bank)
+    s.router.add_post("/api/yarat", api_yarat)
+    s.router.add_get("/api/test/{kod}", api_test)
+    s.router.add_post("/api/javob", api_javob)
+    s.router.add_get("/api/natija/{kod}", api_natija)
+    s.router.add_post("/api/ochir", api_ochir)
+    s.router.add_post("/api/ulash", api_ulash)
+    s.router.add_get("/karta/t/{kod}.jpg", karta_taklif)
+    s.router.add_get("/karta/n/{kod}/{uid}/{imzo}.jpg", karta_natija)
+    return s
+
+
+async def ishga_tushir(app=None):
+    global _app, _runner
+    _app = app
+    _runner = web.AppRunner(ilova())
+    await _runner.setup()
+    await web.TCPSite(_runner, "0.0.0.0", sozlama.PORT).start()
+    log.info("Mini App serveri: port %s, manzil %s", sozlama.PORT,
+             sozlama.webapp_url() or "(WEBAPP_URL yo'q!)")
+
+
+async def toxtat(app=None):
+    if _runner is not None:
+        await _runner.cleanup()

@@ -1,0 +1,392 @@
+# -*- coding: utf-8 -*-
+"""
+BAZA — SQLite (WAL). Hamma funksiyalar SINXRON: server va bot ularni
+asyncio.to_thread orqali chaqiradi, shuning uchun baza kutsa ham bot
+qotmaydi.
+
+Har chaqiruv o'z ulanishini ochadi va yopadi (SQLite'da arzon). Yozuv
+tranzaksiyalari qisqa: ichida tarmoq yoki boshqa kutish yo'q.
+
+JADVALLAR
+  foydalanuvchilar — botni ochgan yoki testni o'ynagan har kim
+  testlar         — savollar JSON'da: [{"s": savol, "v": [4 variant], "t": to'g'ri}]
+  urinishlar      — kim qaysi testni qanday yechdi. (test, uid) — YAGONA:
+                    har kim bitta testni bir marta yechadi.
+
+TO'G'RI JAVOB mijozga (Mini App'ga) oldindan BERILMAYDI: har javob
+serverda tekshiriladi, to'g'risi faqat javob berilgandan keyin aytiladi.
+Shuning uchun brauzer kodini ochib, javobni oldindan bilib bo'lmaydi.
+"""
+
+import json
+import os
+import secrets
+import sqlite3
+import time
+from contextlib import closing
+
+from savollar import SAVOL_MAKS, SAVOL_SONI, VARIANT_MAKS, VARIANT_SONI
+
+DATA_DIR = os.environ.get("DATA_DIR", ".")
+DB_PATH = os.environ.get("BILASIZMI_DB", os.path.join(DATA_DIR, "bilasizmi.db"))
+ISM_MAKS = 32
+
+# Kodda chalkash belgilar yo'q (O/0, I/1) — og'zaki aytilsa ham adashmaydi
+_KOD_ALIFBO = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
+KOD_UZUNLIK = 6
+
+
+class Xato(Exception):
+    """Foydalanuvchiga ko'rsatsa bo'ladigan xato (kod + matn)."""
+
+    def __init__(self, kod, matn):
+        super().__init__(matn)
+        self.kod = kod
+        self.matn = matn
+
+
+def ulan():
+    conn = sqlite3.connect(DB_PATH, timeout=15)
+    conn.execute("PRAGMA journal_mode=WAL")
+    conn.execute("PRAGMA foreign_keys=ON")
+    return conn
+
+
+def init():
+    os.makedirs(os.path.dirname(os.path.abspath(DB_PATH)), exist_ok=True)
+    with closing(ulan()) as c:
+        c.executescript("""
+        CREATE TABLE IF NOT EXISTS foydalanuvchilar (
+            uid INTEGER PRIMARY KEY,
+            ism TEXT, username TEXT,
+            birinchi INTEGER, oxirgi INTEGER,
+            manba TEXT,
+            bloklagan INTEGER DEFAULT 0
+        );
+        CREATE TABLE IF NOT EXISTS testlar (
+            kod TEXT PRIMARY KEY,
+            egasi INTEGER NOT NULL,
+            ism TEXT NOT NULL,
+            savollar TEXT NOT NULL,
+            yaratildi INTEGER NOT NULL,
+            faol INTEGER DEFAULT 1,
+            manba TEXT DEFAULT 'yangi'
+        );
+        CREATE INDEX IF NOT EXISTS testlar_egasi ON testlar(egasi);
+        CREATE TABLE IF NOT EXISTS urinishlar (
+            kod TEXT NOT NULL REFERENCES testlar(kod),
+            uid INTEGER NOT NULL,
+            ism TEXT,
+            javoblar TEXT,
+            ball INTEGER DEFAULT 0,
+            tugadi INTEGER DEFAULT 0,
+            boshlandi INTEGER,
+            tugatildi INTEGER,
+            PRIMARY KEY (kod, uid)
+        );
+        CREATE INDEX IF NOT EXISTS urinishlar_reyting
+            ON urinishlar(kod, tugadi, ball DESC, tugatildi);
+        """)
+        c.commit()
+
+
+def _hozir():
+    return int(time.time())
+
+
+def toza_matn(matn, maks):
+    """Bir qatorli, boshqaruv belgilarisiz, qisqartirilgan matn."""
+    matn = "".join(ch for ch in str(matn or "") if ch >= " " or ch == "\t")
+    return " ".join(matn.split())[:maks]
+
+
+# ======================================================================
+# FOYDALANUVCHILAR
+# ======================================================================
+def foydalanuvchi_yoz(uid, ism, username=None, manba=None):
+    """Kim kirdi — yangisi bo'lsa qo'shadi, eskisini yangilaydi.
+    Qaytadi: True — yangi foydalanuvchi."""
+    hozir = _hozir()
+    with closing(ulan()) as c:
+        bor = c.execute("SELECT 1 FROM foydalanuvchilar WHERE uid=?",
+                        (uid,)).fetchone()
+        if bor:
+            c.execute("UPDATE foydalanuvchilar SET ism=?, username=?, oxirgi=?, "
+                      "bloklagan=0 WHERE uid=?",
+                      (toza_matn(ism, 64), username, hozir, uid))
+        else:
+            c.execute("INSERT INTO foydalanuvchilar "
+                      "(uid, ism, username, birinchi, oxirgi, manba) "
+                      "VALUES (?,?,?,?,?,?)",
+                      (uid, toza_matn(ism, 64), username, hozir, hozir,
+                       toza_matn(manba, 32) or None))
+        c.commit()
+        return not bor
+
+
+def bloklagan(uid):
+    with closing(ulan()) as c:
+        c.execute("UPDATE foydalanuvchilar SET bloklagan=1 WHERE uid=?", (uid,))
+        c.commit()
+
+
+def tarqatma_royxati():
+    with closing(ulan()) as c:
+        return [r[0] for r in c.execute(
+            "SELECT uid FROM foydalanuvchilar WHERE bloklagan=0 ORDER BY uid")]
+
+
+# ======================================================================
+# TESTLAR
+# ======================================================================
+def savollarni_tekshir(savollar):
+    """Mini App yuborgan savollarni tekshiradi va tozalaydi.
+    Noto'g'ri bo'lsa Xato ko'taradi."""
+    if not isinstance(savollar, list) or len(savollar) != SAVOL_SONI:
+        raise Xato("savollar", f"Aynan {SAVOL_SONI} ta savol bo'lishi kerak.")
+    toza = []
+    korilgan = set()
+    for n, sv in enumerate(savollar, 1):
+        if not isinstance(sv, dict):
+            raise Xato("savollar", f"{n}-savol noto'g'ri.")
+        s = toza_matn(sv.get("s"), SAVOL_MAKS)
+        v = sv.get("v")
+        if not s:
+            raise Xato("savollar", f"{n}-savol bo'sh.")
+        if s.lower() in korilgan:
+            raise Xato("savollar", f"{n}-savol takrorlangan.")
+        korilgan.add(s.lower())
+        if not isinstance(v, list) or len(v) != VARIANT_SONI:
+            raise Xato("savollar", f"{n}-savolda {VARIANT_SONI} ta variant bo'lishi kerak.")
+        v = [toza_matn(x, VARIANT_MAKS) for x in v]
+        if not all(v):
+            raise Xato("savollar", f"{n}-savolda bo'sh variant bor.")
+        if len({x.lower() for x in v}) != VARIANT_SONI:
+            raise Xato("savollar", f"{n}-savolda bir xil variantlar bor.")
+        try:
+            t = int(sv.get("t"))
+        except (TypeError, ValueError):
+            raise Xato("savollar", f"{n}-savolda javobingiz belgilanmagan.")
+        if not 0 <= t < VARIANT_SONI:
+            raise Xato("savollar", f"{n}-savolda javobingiz belgilanmagan.")
+        toza.append({"s": s, "v": v, "t": t})
+    return toza
+
+
+def _yangi_kod(c):
+    while True:
+        kod = "".join(secrets.choice(_KOD_ALIFBO) for _ in range(KOD_UZUNLIK))
+        if not c.execute("SELECT 1 FROM testlar WHERE kod=?", (kod,)).fetchone():
+            return kod
+
+
+def test_yarat(egasi, ism, savollar, kunlik_chegara=20):
+    """Yangi test. Qaytadi: kod."""
+    savollar = savollarni_tekshir(savollar)
+    ism = toza_matn(ism, ISM_MAKS)
+    if not ism:
+        raise Xato("ism", "Ismingizni yozing.")
+    with closing(ulan()) as c:
+        c.execute("BEGIN IMMEDIATE")
+        bugun = c.execute(
+            "SELECT COUNT(*) FROM testlar WHERE egasi=? AND yaratildi>?",
+            (egasi, _hozir() - 86400)).fetchone()[0]
+        if bugun >= kunlik_chegara:
+            c.rollback()
+            raise Xato("chegara", "Bugun juda ko'p test yaratdingiz. Ertaga urinib ko'ring.")
+        kod = _yangi_kod(c)
+        c.execute("INSERT INTO testlar (kod, egasi, ism, savollar, yaratildi) "
+                  "VALUES (?,?,?,?,?)",
+                  (kod, egasi, ism, json.dumps(savollar, ensure_ascii=False),
+                   _hozir()))
+        c.commit()
+        return kod
+
+
+def _test_qatori(c, kod):
+    q = c.execute("SELECT kod, egasi, ism, savollar, yaratildi, faol "
+                  "FROM testlar WHERE kod=?", (kod,)).fetchone()
+    if not q:
+        return None
+    return {"kod": q[0], "egasi": q[1], "ism": q[2],
+            "savollar": json.loads(q[3]), "yaratildi": q[4], "faol": bool(q[5])}
+
+
+def test_ol(kod):
+    kod = (kod or "").strip().upper()[:16]
+    with closing(ulan()) as c:
+        return _test_qatori(c, kod)
+
+
+def test_ochir(kod, uid):
+    """Egasi testni o'chiradi (havola ishlamay qoladi, natijalar saqlanadi)."""
+    with closing(ulan()) as c:
+        n = c.execute("UPDATE testlar SET faol=0 WHERE kod=? AND egasi=?",
+                      (kod, uid)).rowcount
+        c.commit()
+        return n > 0
+
+
+def mening_testlarim(uid):
+    with closing(ulan()) as c:
+        qatorlar = c.execute("""
+            SELECT t.kod, t.ism, t.yaratildi,
+                   COUNT(u.uid), AVG(u.ball), MAX(u.tugatildi)
+            FROM testlar t
+            LEFT JOIN urinishlar u ON u.kod = t.kod AND u.tugadi = 1
+            WHERE t.egasi = ? AND t.faol = 1
+            GROUP BY t.kod ORDER BY t.yaratildi DESC LIMIT 50""", (uid,)).fetchall()
+    return [{"kod": k, "ism": i, "yaratildi": y, "oynadi": n,
+             "ortacha": round(o, 1) if o is not None else None,
+             "oxirgi": ox}
+            for k, i, y, n, o, ox in qatorlar]
+
+
+# ======================================================================
+# URINISHLAR — javoblar faqat shu yerda tekshiriladi
+# ======================================================================
+def urinish_ol(kod, uid):
+    with closing(ulan()) as c:
+        q = c.execute("SELECT javoblar, ball, tugadi, tugatildi FROM urinishlar "
+                      "WHERE kod=? AND uid=?", (kod, uid)).fetchone()
+    if not q:
+        return None
+    return {"javoblar": json.loads(q[0]) if q[0] else None,
+            "ball": q[1], "tugadi": bool(q[2]), "tugatildi": q[3]}
+
+
+def urinuvchi_ismi(kod, uid):
+    with closing(ulan()) as c:
+        q = c.execute("SELECT ism FROM urinishlar WHERE kod=? AND uid=?",
+                      (kod, uid)).fetchone()
+    return q[0] if q and q[0] else "Men"
+
+
+def javob_ber(kod, uid, ism, i, tanlov):
+    """Bitta javob. Qaytadi: {togri, togri_idx, ball, tugadi, i}.
+
+    Tartib qat'iy: i-savolga faqat oldingilari javoblangandan keyin javob
+    beriladi va har savolga BIR marta. Sahifani yangilab, qayta yechib
+    bo'lmaydi."""
+    try:
+        i, tanlov = int(i), int(tanlov)
+    except (TypeError, ValueError):
+        raise Xato("format", "Javob noto'g'ri yuborildi.")
+    with closing(ulan()) as c:
+        c.execute("BEGIN IMMEDIATE")
+        test = _test_qatori(c, kod)
+        if not test or not test["faol"]:
+            c.rollback()
+            raise Xato("topilmadi", "Bu test topilmadi yoki o'chirilgan.")
+        if test["egasi"] == uid:
+            c.rollback()
+            raise Xato("egasi", "O'z testingizni yecha olmaysiz.")
+        savollar = test["savollar"]
+        q = c.execute("SELECT javoblar, tugadi FROM urinishlar WHERE kod=? AND uid=?",
+                      (kod, uid)).fetchone()
+        if q is None:
+            c.execute("INSERT INTO urinishlar (kod, uid, ism, javoblar, boshlandi) "
+                      "VALUES (?,?,?,?,?)",
+                      (kod, uid, toza_matn(ism, ISM_MAKS), "[]", _hozir()))
+            javoblar, tugadi = [], False
+        else:
+            javoblar, tugadi = json.loads(q[0] or "[]"), bool(q[1])
+        if tugadi or len(javoblar) >= len(savollar):
+            c.rollback()
+            raise Xato("tugagan", "Siz bu testni allaqachon yechgansiz.")
+        if i != len(javoblar):
+            c.rollback()
+            raise Xato("tartib", "Savollar tartibi buzildi — sahifa yangilanadi.")
+        if not 0 <= tanlov < len(savollar[i]["v"]):
+            c.rollback()
+            raise Xato("format", "Javob noto'g'ri yuborildi.")
+        javoblar.append(tanlov)
+        ball = sum(1 for n, j in enumerate(javoblar) if savollar[n]["t"] == j)
+        tugadi = len(javoblar) == len(savollar)
+        c.execute("UPDATE urinishlar SET javoblar=?, ball=?, tugadi=?, tugatildi=? "
+                  "WHERE kod=? AND uid=?",
+                  (json.dumps(javoblar), ball, int(tugadi),
+                   _hozir() if tugadi else None, kod, uid))
+        c.commit()
+    togri_idx = savollar[i]["t"]
+    return {"i": i, "togri": tanlov == togri_idx, "togri_idx": togri_idx,
+            "ball": ball, "tugadi": tugadi, "jami": len(savollar)}
+
+
+def reyting(kod, limit=10, uid=None):
+    """Testni eng yaxshi bilganlar. Teng ballda — kim oldin yechgan.
+    Qaytadi: (ro'yxat, uid'ning o'rni yoki None, jami o'ynaganlar)."""
+    with closing(ulan()) as c:
+        royxat = [{"uid": u, "ism": i or "Do'st", "ball": b}
+                  for u, i, b in c.execute(
+                      "SELECT uid, ism, ball FROM urinishlar "
+                      "WHERE kod=? AND tugadi=1 "
+                      "ORDER BY ball DESC, tugatildi ASC LIMIT ?", (kod, limit))]
+        jami = c.execute("SELECT COUNT(*) FROM urinishlar WHERE kod=? AND tugadi=1",
+                         (kod,)).fetchone()[0]
+        orin = None
+        if uid is not None:
+            men = c.execute("SELECT ball, tugatildi FROM urinishlar "
+                            "WHERE kod=? AND uid=? AND tugadi=1", (kod, uid)).fetchone()
+            if men:
+                orin = 1 + c.execute(
+                    "SELECT COUNT(*) FROM urinishlar WHERE kod=? AND tugadi=1 "
+                    "AND (ball > ? OR (ball = ? AND tugatildi < ?))",
+                    (kod, men[0], men[0], men[1] or 0)).fetchone()[0]
+    return royxat, orin, jami
+
+
+def baho(ball, jami=SAVOL_SONI):
+    """Natija yorlig'i."""
+    ulush = ball / jami if jami else 0
+    if ulush >= 1:
+        return "Siz uni o'zidan ham yaxshi bilasiz!"
+    if ulush >= 0.8:
+        return "Eng yaqin insonlaridan birisiz"
+    if ulush >= 0.6:
+        return "Yaxshi bilar ekansiz"
+    if ulush >= 0.4:
+        return "Yomon emas, lekin hali tanishish kerak"
+    return "Ko'proq suhbatlashish vaqti keldi"
+
+
+def baho_karta(ball, jami=SAVOL_SONI):
+    """Ulashiladigan rasm uchun yorliq — uchinchi shaxsda, chunki rasmda
+    "Ali Muslimni qanchalik biladi?" turadi."""
+    ulush = ball / jami if jami else 0
+    if ulush >= 1:
+        return "Mukammal natija!"
+    if ulush >= 0.8:
+        return "Eng yaqin do'st darajasi"
+    if ulush >= 0.6:
+        return "Yaxshi biladi"
+    if ulush >= 0.4:
+        return "O'rtacha natija"
+    return "Hali tanishish kerak"
+
+
+# ======================================================================
+# STATISTIKA va KO'CHIRISH
+# ======================================================================
+def statistika():
+    kun = _hozir() - 86400
+    with closing(ulan()) as c:
+        def bir(sql, *a):
+            return c.execute(sql, a).fetchone()[0]
+        return {
+            "foydalanuvchi": bir("SELECT COUNT(*) FROM foydalanuvchilar"),
+            "foydalanuvchi_24s": bir("SELECT COUNT(*) FROM foydalanuvchilar WHERE birinchi>?", kun),
+            "bloklagan": bir("SELECT COUNT(*) FROM foydalanuvchilar WHERE bloklagan=1"),
+            "test": bir("SELECT COUNT(*) FROM testlar"),
+            "test_24s": bir("SELECT COUNT(*) FROM testlar WHERE yaratildi>?", kun),
+            "yechilgan": bir("SELECT COUNT(*) FROM urinishlar WHERE tugadi=1"),
+            "yechilgan_24s": bir("SELECT COUNT(*) FROM urinishlar WHERE tugatildi>?", kun),
+            "ortacha_ball": bir("SELECT ROUND(AVG(ball),1) FROM urinishlar WHERE tugadi=1"),
+        }
+
+
+def zaxira_nusxa(yol):
+    """Ishlayotgan bazaning izchil nusxasi (sqlite backup API)."""
+    with closing(ulan()) as c, closing(sqlite3.connect(yol)) as nusxa:
+        c.backup(nusxa)
+    return yol

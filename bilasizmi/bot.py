@@ -1,0 +1,420 @@
+# -*- coding: utf-8 -*-
+"""
+"MENI QANCHALIK BILASIZ?" — alohida bot
+======================================
+Botda bitta xizmat bor: o'z testingizni yaratasiz, do'stlaringiz uni
+yechadi, kim sizni eng yaxshi bilishini ko'rasiz. Hamma narsa Mini App
+ichida (index.html); chatda faqat kirish eshigi va bildirishnomalar.
+
+TUZILISH
+  bot.py       — Telegram: /start, havolalar, inline ulashish, admin buyruqlari
+  server.py    — Mini App sahifasi va API (shu jarayonda, shu halqada)
+  baza.py      — SQLite; javoblar faqat serverda tekshiriladi
+  savollar.py  — savollar banki
+  kartalar.py  — ulashiladigan rasmlar
+  eski.py      — @safarovblog_bot'dagi eski testlarni ko'chirish
+
+Railway: bu papka ALOHIDA servis (Settings → Root Directory: bilasizmi),
+o'z Volume'i bilan. Sozlamalar — sozlama.py tepasida.
+
+ADMIN BUYRUQLARI (faqat ADMIN_ID):
+  /stats            — foydalanuvchilar, testlar, yechilganlar
+  /xabar matn       — hammaga xabar (yoki biror xabarga reply qilib /xabar)
+  /zaxira           — bazaning nusxasi fayl bo'lib keladi
+  /import           — eski botdan olingan quizzes.json'ni shu buyruq bilan
+                      caption qilib yuboring
+"""
+
+import asyncio
+import json
+import logging
+import os
+import tempfile
+import weakref
+
+from telegram import (BotCommand, BotCommandScopeChat, BotCommandScopeDefault,
+                      InlineKeyboardButton, InlineKeyboardMarkup,
+                      InlineQueryResultPhoto, MenuButtonWebApp, Update,
+                      WebAppInfo)
+from telegram.error import Forbidden, RetryAfter
+from telegram.ext import (Application, BaseUpdateProcessor, CommandHandler,
+                          ContextTypes, InlineQueryHandler, MessageHandler,
+                          filters)
+
+import baza
+import eski
+import kartalar
+import server
+import sozlama
+
+logging.basicConfig(format="%(asctime)s %(levelname)s %(name)s: %(message)s",
+                    level=logging.INFO)
+logging.getLogger("httpx").setLevel(logging.WARNING)
+log = logging.getLogger("bilasizmi")
+
+
+# ======================================================================
+# YORDAMCHILAR
+# ======================================================================
+def _admin(update):
+    return bool(sozlama.ADMIN_ID) and update.effective_user is not None \
+        and update.effective_user.id == sozlama.ADMIN_ID
+
+
+def _ism(user):
+    return (user.first_name or user.username or "Do'st").strip()
+
+
+def _ilova_tugma(matn, yol=""):
+    url = sozlama.webapp_url()
+    if not url:
+        return None
+    return InlineKeyboardButton(matn, web_app=WebAppInfo(url + yol))
+
+
+def _klaviatura(*qatorlar):
+    qatorlar = [[t for t in q if t] for q in qatorlar]
+    qatorlar = [q for q in qatorlar if q]
+    return InlineKeyboardMarkup(qatorlar) if qatorlar else None
+
+
+async def _baza(fn, *a):
+    return await asyncio.to_thread(fn, *a)
+
+
+XUSH = (
+    "Salom, {ism}! 👋\n\n"
+    "Do'stlaringiz sizni qanchalik yaxshi biladi? Keling, sinab ko'ramiz:\n\n"
+    "1️⃣ 10 ta savolga o'zingiz javob berasiz\n"
+    "2️⃣ Testni do'stlaringizga yuborasiz\n"
+    "3️⃣ Kim sizni eng yaxshi bilishini ko'rasiz 🏆"
+)
+
+
+# ======================================================================
+# /start
+# ======================================================================
+async def cmd_start(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    user = update.effective_user
+    arg = context.args[0] if context.args else ""
+    await _baza(baza.foydalanuvchi_yoz, user.id, _ism(user), user.username,
+                arg or "start")
+    if arg.startswith("q_"):
+        await _test_taklifi(update, arg[2:].upper()[:16])
+        return
+    await update.message.reply_text(
+        XUSH.format(ism=_ism(user)),
+        reply_markup=_klaviatura(
+            [_ilova_tugma("✨ Test yaratish", "#yarat")],
+            [_ilova_tugma("📊 Mening testlarim", "#mening")]))
+
+
+async def _test_taklifi(update, kod):
+    user = update.effective_user
+    test = await _baza(baza.test_ol, kod)
+    if not test or not test["faol"]:
+        await update.message.reply_text(
+            "😕 Bu test topilmadi yoki muallif uni o'chirgan.\n\n"
+            "O'zingiz test yaratib, do'stlaringizni sinab ko'ring!",
+            reply_markup=_klaviatura([_ilova_tugma("✨ Test yaratish", "#yarat")]))
+        return
+    if test["egasi"] == user.id:
+        await update.message.reply_text(
+            "Bu sizning testingiz 🙂 Natijalarni shu yerda ko'rasiz:",
+            reply_markup=_klaviatura(
+                [_ilova_tugma("📊 Natijalar", f"#m/{kod}")]))
+        return
+    ur = await _baza(baza.urinish_ol, kod, user.id)
+    if ur and ur["tugadi"]:
+        tugma = _ilova_tugma("🏆 Natijamni ko'rish", f"#t/{kod}")
+        izoh = "Siz bu testni yechgansiz — natijangiz va reyting:"
+    else:
+        tugma = _ilova_tugma("▶️ Testni boshlash", f"#t/{kod}")
+        izoh = (f"{test['ism']} sizni sinovga chaqirdi! 🤔\n\n"
+                f"«{test['ism']}ni qanchalik bilasiz?» — "
+                f"{len(test['savollar'])} ta savol, bir daqiqa vaqt.")
+    rasm = await asyncio.to_thread(kartalar.taklif_karta, test["ism"],
+                                   sozlama.BOT_NOMI, len(test["savollar"]))
+    await update.message.reply_photo(rasm, caption=izoh,
+                                     reply_markup=_klaviatura([tugma]))
+
+
+async def cmd_mening(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    testlar = await _baza(baza.mening_testlarim, update.effective_user.id)
+    if not testlar:
+        matn = "Hali test yaratmagansiz. Boshlaymizmi? 🙂"
+    else:
+        qatorlar = [f"• {t['kod']} — {t['oynadi']} kishi yechdi"
+                    + (f", o'rtacha {t['ortacha']}" if t["ortacha"] is not None else "")
+                    for t in testlar[:10]]
+        matn = "📊 Testlaringiz:\n\n" + "\n".join(qatorlar)
+    await update.message.reply_text(matn, reply_markup=_klaviatura(
+        [_ilova_tugma("📊 Batafsil", "#mening")],
+        [_ilova_tugma("✨ Yangi test", "#yarat")]))
+
+
+async def cmd_yordam(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    await update.message.reply_text(
+        "❓ Qanday ishlaydi?\n\n"
+        "• «Test yaratish» ni bosing va 10 ta savolga o'zingiz haqingizda "
+        "javob bering. Savolni almashtirish yoki o'zingiz yozish mumkin.\n"
+        "• Tayyor testni do'stlaringizga yuboring.\n"
+        "• Har kim bitta testni bir marta yechadi. Kim yechsa, sizga xabar "
+        "keladi va reyting yangilanadi.\n\n"
+        "Hammasi pastdagi «Ochish» tugmasi orqali.",
+        reply_markup=_klaviatura([_ilova_tugma("✨ Test yaratish", "#yarat")]))
+
+
+# ======================================================================
+# INLINE: "@bot" yozilsa — o'z testingizni istalgan chatga yuborish
+# ======================================================================
+async def on_inline(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    iq = update.inline_query
+    soz = (iq.query or "").strip()
+    kodlar = []
+    if soz.lower().startswith("q_"):
+        kodlar = [soz[2:].upper()[:16]]
+    else:
+        kodlar = [t["kod"] for t in (await _baza(baza.mening_testlarim, iq.from_user.id))[:5]]
+    natijalar = []
+    asos = sozlama.webapp_url()
+    for kod in kodlar:
+        test = await _baza(baza.test_ol, kod)
+        if not test or not test["faol"] or not asos:
+            continue
+        rasm = f"{asos}karta/t/{kod}.jpg"
+        natijalar.append(InlineQueryResultPhoto(
+            id=f"t_{kod}", photo_url=rasm, thumbnail_url=rasm,
+            title=f"{test['ism']}ni qanchalik bilasiz?",
+            caption=f"{test['ism']}ni qanchalik bilasiz? 🤔\n"
+                    f"{len(test['savollar'])} ta savol — sinab ko'ring!",
+            reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton(
+                "▶️ Testni yechish", url=sozlama.test_havolasi(kod))]])))
+    try:
+        await iq.answer(natijalar, cache_time=30, is_personal=True)
+    except Exception as e:
+        log.warning("Inline javob ketmadi: %s", e)
+
+
+# ======================================================================
+# ADMIN
+# ======================================================================
+async def cmd_stats(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    if not _admin(update):
+        return
+    s = await _baza(baza.statistika)
+    await update.message.reply_text(
+        "📈 Statistika\n\n"
+        f"👤 Foydalanuvchilar: {s['foydalanuvchi']} (24 soatda +{s['foydalanuvchi_24s']})\n"
+        f"🚫 Botni bloklagan: {s['bloklagan']}\n"
+        f"🧩 Testlar: {s['test']} (24 soatda +{s['test_24s']})\n"
+        f"✅ Yechilgan: {s['yechilgan']} (24 soatda +{s['yechilgan_24s']})\n"
+        f"🎯 O'rtacha ball: {s['ortacha_ball'] if s['ortacha_ball'] is not None else '—'}")
+
+
+_tarqatma = {"vazifa": None}
+
+
+async def cmd_xabar(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    """Hammaga xabar. Matn bilan: /xabar Salom!  Yoki istalgan xabarga
+    (rasm, video ham) reply qilib: /xabar"""
+    if not _admin(update):
+        return
+    vazifa = _tarqatma["vazifa"]
+    if vazifa and not vazifa.done():
+        await update.message.reply_text("Oldingi tarqatma hali tugamagan.")
+        return
+    reply = update.message.reply_to_message
+    matn = (update.message.text or "").partition(" ")[2].strip()
+    if not reply and not matn:
+        await update.message.reply_text(
+            "Shunday yozing:  /xabar matn\n"
+            "Yoki rasm/video xabarga reply qilib /xabar yozing.")
+        return
+    royxat = await _baza(baza.tarqatma_royxati)
+    await update.message.reply_text(f"📤 {len(royxat)} kishiga yuborilmoqda...")
+    _tarqatma["vazifa"] = asyncio.create_task(
+        _tarqat(context.bot, update.effective_chat.id, royxat, matn,
+                reply.chat_id if reply else None,
+                reply.message_id if reply else None))
+
+
+async def _tarqat(bot, admin_chat, royxat, matn, from_chat, msg_id):
+    """Fonda ishlaydi: bot bu paytda ham hammaga javob beradi."""
+    yetdi = yetmadi = 0
+    for uid in royxat:
+        for _ in range(3):
+            try:
+                if msg_id:
+                    await bot.copy_message(uid, from_chat, msg_id)
+                else:
+                    await bot.send_message(uid, matn, disable_web_page_preview=True)
+                yetdi += 1
+                break
+            except RetryAfter as e:
+                kut = e.retry_after
+                await asyncio.sleep((kut.total_seconds() if hasattr(kut, "total_seconds")
+                                     else float(kut)) + 1)
+            except Forbidden:
+                yetmadi += 1
+                await _baza(baza.bloklagan, uid)
+                break
+            except Exception as e:
+                log.warning("Tarqatma (%s): %s", uid, e)
+                yetmadi += 1
+                break
+        await asyncio.sleep(0.05)          # ~20 ta xabar/soniya
+    try:
+        await bot.send_message(admin_chat, f"✅ Yetdi: {yetdi}\n🚫 Yetmadi: {yetmadi}")
+    except Exception:
+        pass
+
+
+async def cmd_zaxira(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    if not _admin(update):
+        return
+    papka = tempfile.mkdtemp(prefix="zaxira_")
+    yol = os.path.join(papka, "bilasizmi.db")
+    try:
+        await _baza(baza.zaxira_nusxa, yol)
+        with open(yol, "rb") as f:
+            await update.message.reply_document(f, filename="bilasizmi.db",
+                                                caption="Baza nusxasi")
+    finally:
+        try:
+            os.remove(yol)
+            os.rmdir(papka)
+        except OSError:
+            pass
+
+
+async def on_import(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    """Eski botning quizzes.json fayli, caption: /import"""
+    if not _admin(update):
+        return
+    hujjat = update.message.document
+    if (update.message.caption or "").strip().split()[0:1] != ["/import"]:
+        return
+    if hujjat.file_size and hujjat.file_size > 20 * 1024 * 1024:
+        await update.message.reply_text("Fayl juda katta.")
+        return
+    fayl = await hujjat.get_file()
+    try:
+        data = json.loads(bytes(await fayl.download_as_bytearray()).decode("utf-8"))
+        natija = await _baza(eski.eski_import, data)
+    except baza.Xato as e:
+        await update.message.reply_text(e.matn)
+        return
+    except (ValueError, UnicodeDecodeError):
+        await update.message.reply_text(
+            "Fayl o'qilmadi: bu eski botning quizzes.json fayli emas yoki u buzilgan.")
+        return
+    except Exception as e:
+        log.exception("Import xatosi")
+        await update.message.reply_text(f"Fayl o'qilmadi: {e}")
+        return
+    await update.message.reply_text(
+        "✅ Ko'chirildi\n\n"
+        f"🧩 Testlar: {natija['testlar']}\n"
+        f"✅ Natijalar: {natija['urinishlar']}\n"
+        f"↩️ Oldin ko'chgan: {natija['bor_edi']}\n"
+        f"⚠️ Buzuq yozuvlar: {natija['buzuq']}")
+
+
+async def cmd_import(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    if _admin(update):
+        await update.message.reply_text(
+            "Eski botdagi quizzes.json faylini shu chatga yuboring va "
+            "faylning izohiga (caption) /import deb yozing.")
+
+
+# ======================================================================
+# ISHGA TUSHIRISH
+# ======================================================================
+class FoydalanuvchiNavbati(BaseUpdateProcessor):
+    """Turli foydalanuvchilar PARALLEL, bitta foydalanuvchi — KETMA-KET."""
+
+    def __init__(self, max_concurrent_updates=128):
+        super().__init__(max_concurrent_updates)
+        self._qulflar = weakref.WeakValueDictionary()
+
+    async def do_process_update(self, update, coroutine):
+        user = update.effective_user if isinstance(update, Update) else None
+        if user is None:
+            await coroutine
+            return
+        qulf = self._qulflar.get(user.id)
+        if qulf is None:
+            qulf = asyncio.Lock()
+            self._qulflar[user.id] = qulf
+        async with qulf:
+            await coroutine
+
+    async def initialize(self):
+        pass
+
+    async def shutdown(self):
+        pass
+
+
+BUYRUQLAR = [
+    BotCommand("start", "Bosh sahifa"),
+    BotCommand("mening", "Mening testlarim"),
+    BotCommand("yordam", "Qanday ishlaydi?"),
+]
+ADMIN_BUYRUQLAR = BUYRUQLAR + [
+    BotCommand("stats", "Statistika"),
+    BotCommand("xabar", "Hammaga xabar"),
+    BotCommand("zaxira", "Baza nusxasi"),
+    BotCommand("import", "Eski testlarni ko'chirish"),
+]
+
+
+async def post_init(app: Application):
+    await asyncio.to_thread(baza.init)
+    men = await app.bot.get_me()
+    sozlama.BOT_NOMI = men.username
+    await server.ishga_tushir(app)
+    url = sozlama.webapp_url()
+    try:
+        if url:
+            await app.bot.set_chat_menu_button(
+                menu_button=MenuButtonWebApp("Ochish", WebAppInfo(url)))
+        await app.bot.set_my_commands(BUYRUQLAR, scope=BotCommandScopeDefault())
+        if sozlama.ADMIN_ID:
+            await app.bot.set_my_commands(
+                ADMIN_BUYRUQLAR, scope=BotCommandScopeChat(sozlama.ADMIN_ID))
+    except Exception as e:
+        log.warning("Menyu/buyruqlar o'rnatilmadi: %s", e)
+    if not url:
+        log.error("WEBAPP_URL ham, RAILWAY_PUBLIC_DOMAIN ham yo'q — "
+                  "Mini App ochilmaydi. Railway'da domen yarating.")
+    log.info("@%s ishga tushdi. Mini App: %s", men.username, url or "-")
+
+
+async def on_xato(update, context: ContextTypes.DEFAULT_TYPE):
+    log.error("Xatolik: %s", context.error, exc_info=context.error)
+
+
+def main():
+    if not sozlama.TOKEN:
+        raise SystemExit("BOT_TOKEN berilmagan (Railway → Variables).")
+    app = (Application.builder().token(sozlama.TOKEN)
+           .concurrent_updates(FoydalanuvchiNavbati())
+           .post_init(post_init).post_shutdown(server.toxtat).build())
+    app.add_handler(CommandHandler("start", cmd_start))
+    app.add_handler(CommandHandler("mening", cmd_mening))
+    app.add_handler(CommandHandler("yordam", cmd_yordam))
+    app.add_handler(CommandHandler("stats", cmd_stats))
+    app.add_handler(CommandHandler("xabar", cmd_xabar))
+    app.add_handler(CommandHandler("zaxira", cmd_zaxira))
+    app.add_handler(CommandHandler("import", cmd_import))
+    app.add_handler(MessageHandler(filters.Document.ALL & filters.CaptionRegex(r"^/import"),
+                                   on_import))
+    app.add_handler(InlineQueryHandler(on_inline))
+    app.add_error_handler(on_xato)
+    app.run_polling(allowed_updates=Update.ALL_TYPES, drop_pending_updates=False)
+
+
+if __name__ == "__main__":
+    main()
