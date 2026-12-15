@@ -437,9 +437,12 @@ async def api_ulash(request):
                                           url=f"https://t.me/{sozlama.BOT_NOMI}?start=yarat")]]
     else:
         matn = (f"{ism}ni qanchalik bilasiz?\n"
-                f"{len(test['savollar'])} ta savol — sinab ko'ring!")
+                f"{len(test['savollar'])} ta savol — sinab ko'ring!\n\n"
+                "Yechib bo'lgach, o'zingiz ham test tuzing: do'stlaringiz sizni qanchalik bilishini sinab ko'ring!")
         rasm = f"karta/t/{kod}.jpg"
-        tugmalar = [[InlineKeyboardButton("Testni yechish", url=havola)]]
+        tugmalar = [[InlineKeyboardButton("Testni yechish", url=havola)],
+                    [InlineKeyboardButton("O'z testimni tuzish",
+                                          url=f"https://t.me/{sozlama.BOT_NOMI}?start=yarat")]]
 
     zaxira = {"matn": matn, "havola": havola,
               "ulash_url": f"https://t.me/share/url?url={quote(havola)}&text={quote(matn)}"}
