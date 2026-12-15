@@ -207,6 +207,11 @@ async def _adminni_ogohlantir(k, xato):
         pass
 
 
+# Foydalanuvchiga tegishli xatolar (kanal sozlamasiga emas)
+FOYDALANUVCHI_XATOLARI = ("participant_id_invalid", "user not found",
+                          "user_id_invalid")
+
+
 async def _azomi(k, uid, yangila):
     hozir = time.monotonic()
     kalit = (uid, k["chat_id"])
@@ -218,6 +223,14 @@ async def _azomi(k, uid, yangila):
             a = await _app.bot.get_chat_member(k["chat_id"], uid)
             break
         except (BadRequest, Forbidden) as e:
+            if any(t in str(e).lower() for t in FOYDALANUVCHI_XATOLARI):
+                # Xato kanalda emas, shu foydalanuvchida: Telegram uni kanal
+                # nuqtai nazaridan "tanimaydi" (kanalga hech qo'shilmagan,
+                # akkaunti o'chirilgan va h.k.). Demak obuna emas, admin
+                # ogohlantirilmaydi.
+                log.info("Obuna emas (%s, %s): %s", k["nomi"], uid, e)
+                _obuna_kesh.pop(kalit, None)
+                return False
             # Haqiqiy sozlama xatosi: bot kanalda admin emas, kanal topilmadi.
             xato = e
             break
