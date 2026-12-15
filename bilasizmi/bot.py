@@ -19,6 +19,8 @@ o'z Volume'i bilan. Sozlamalar — sozlama.py tepasida.
 
 ADMIN BUYRUQLARI (faqat ADMIN_ID):
   /stats            — foydalanuvchilar, testlar, yechilganlar
+  /reklama          — kanalga forward qilinadigan reklama kartochkasi
+                      (hamma uchun ishlaydi; inline: @bot yozilsa ham chiqadi)
   /xabar matn       — hammaga xabar (yoki biror xabarga reply qilib /xabar)
   /zaxira           — bazaning nusxasi fayl bo'lib keladi
   /import           — eski botdan olingan quizzes.json'ni shu buyruq bilan
@@ -104,6 +106,13 @@ async def cmd_start(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if arg.startswith("q_"):
         await _test_taklifi(update, arg[2:].upper()[:16])
         return
+    if arg == "yarat":
+        await update.message.reply_text(
+            f"Salom, {sozlama.ism_b(_ism(user))}! Testingizni tuzamiz: 10 ta savolga "
+            "o'zingiz haqingizda javob berasiz, keyin do'stlaringizga yuborasiz.\n\n"
+            "Boshlash uchun pastdagi tugmani bosing.",
+            reply_markup=_klaviatura([_ilova_tugma("Test tuzishni boshlash", "#yarat")]))
+        return
     await update.message.reply_text(
         XUSH.format(ism=sozlama.ism_b(_ism(user))),
         reply_markup=_klaviatura(
@@ -187,6 +196,13 @@ async def on_inline(update: Update, context: ContextTypes.DEFAULT_TYPE):
         kodlar = [t["kod"] for t in (await _baza(baza.mening_testlarim, iq.from_user.id))[:5]]
     natijalar = []
     asos = sozlama.webapp_url()
+    if asos and not soz.lower().startswith("q_"):
+        # kanal adminlari uchun: "@bot" yozib, reklama kartochkasini joylash
+        rasm = f"{asos}karta/reklama.jpg"
+        natijalar.append(InlineQueryResultPhoto(
+            id="reklama", photo_url=rasm, thumbnail_url=rasm,
+            title="Reklama: yaqinlaringiz sizni qanchalik biladi?",
+            caption=server.REKLAMA_MATN, reply_markup=server.reklama_tugmasi()))
     for kod in kodlar:
         test = await _baza(baza.test_ol, kod)
         if not test or not test["faol"] or not asos:
@@ -211,6 +227,14 @@ async def on_inline(update: Update, context: ContextTypes.DEFAULT_TYPE):
 # ======================================================================
 # ADMIN
 # ======================================================================
+async def cmd_reklama(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    """Kanalga joylash uchun reklama kartochkasi: shu xabarni kanalga
+    forward qilsa bo'ladi (tugmasi bilan ketadi)."""
+    rasm = await asyncio.to_thread(kartalar.reklama_karta, sozlama.BOT_NOMI)
+    await update.message.reply_photo(rasm, caption=server.REKLAMA_MATN,
+                                     reply_markup=server.reklama_tugmasi())
+
+
 async def cmd_stats(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if not _admin(update):
         return
@@ -388,6 +412,7 @@ BUYRUQLAR = [
 ]
 ADMIN_BUYRUQLAR = BUYRUQLAR + [
     BotCommand("stats", "Statistika"),
+    BotCommand("reklama", "Kanal uchun reklama kartochkasi"),
     BotCommand("kanallar", "Majburiy kanallar"),
     BotCommand("xabar", "Hammaga xabar"),
     BotCommand("zaxira", "Baza nusxasi"),
@@ -548,6 +573,7 @@ def main():
     app.add_handler(CommandHandler("mening", cmd_mening))
     app.add_handler(CommandHandler("yordam", cmd_yordam))
     app.add_handler(CommandHandler("stats", cmd_stats))
+    app.add_handler(CommandHandler("reklama", cmd_reklama))
     app.add_handler(CommandHandler("xabar", cmd_xabar))
     app.add_handler(CommandHandler("zaxira", cmd_zaxira))
     app.add_handler(CommandHandler("import", cmd_import))

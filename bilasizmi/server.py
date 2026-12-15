@@ -536,6 +536,24 @@ def _rasm_javobi(baytlar):
                         headers={"Cache-Control": "public, max-age=86400"})
 
 
+REKLAMA_MATN = ("Yaqinlaringiz sizni qanchalik biladi?\n\n"
+                "O'zingiz haqingizda 10 ta savolga javob bering, testni "
+                "do'stlaringizga yuboring va kim sizni eng yaxshi bilishini "
+                "ko'ring. Bir daqiqa vaqt oladi.")
+
+
+def reklama_tugmasi():
+    """Bosilganda bot ochiladi va darhol test tuzishga o'tiladi."""
+    return InlineKeyboardMarkup([[InlineKeyboardButton(
+        "Test tuzish", url=f"https://t.me/{sozlama.BOT_NOMI}?start=yarat")]])
+
+
+async def karta_reklama(request):
+    baytlar = await asyncio.to_thread(
+        _keshdan, ("reklama",), lambda: kartalar.reklama_karta(sozlama.BOT_NOMI))
+    return _rasm_javobi(baytlar)
+
+
 async def karta_taklif(request):
     kod = request.match_info["kod"].upper()[:16]
     test = await _baza(baza.test_ol, kod)
@@ -624,6 +642,7 @@ def ilova():
     s.router.add_get("/", sahifa)
     s.router.add_get("/index.html", sahifa)
     s.router.add_get("/salomatlik", salomatlik)
+    s.router.add_get("/karta/reklama.jpg", karta_reklama)
     s.router.add_get("/api/men", api_men)
     s.router.add_get("/api/bank", api_bank)
     s.router.add_get("/api/obuna", api_obuna)
