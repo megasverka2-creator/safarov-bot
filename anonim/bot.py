@@ -214,6 +214,13 @@ async def cmd_start(update: Update, context: ContextTypes.DEFAULT_TYPE):
     await _b(baza.foydalanuvchi, user.id, user.first_name, user.username)
     for k in ("javob", "kanal", "stiker"):
         context.user_data.pop(k, None)
+    if _admin(update) and not context.bot_data.get("admin_buyruqlar"):
+        try:
+            await context.bot.set_my_commands(ADMIN_BUYRUQLAR,
+                                              scope=BotCommandScopeChat(sozlama.ADMIN_ID))
+            context.bot_data["admin_buyruqlar"] = True
+        except Exception:
+            pass
     kod = context.args[0] if context.args else ""
     if not kod:
         context.user_data.pop("savol", None)
@@ -834,13 +841,7 @@ ADMIN_BUYRUQLAR = BUYRUQLAR + [
     BotCommand("stiker", "Stikerlarni tanlash"),
     BotCommand("zaxira", "Baza nusxasi"),
 ]
-TAVSIF = (
-    "Anonim savol-javob boti.\n\n"
-    "O'z havolangizni oling va do'stlaringizga ulashing. Ular sizga ismsiz savol, "
-    "fikr yoki tilak yozadi, siz esa javob berasiz.\n\n"
-    "Kanalingiz bo'lsa, obunachilardan anonim savollar yig'ib, javoblarni kanalga chiqaring."
-)
-QISQA_TAVSIF = "Ismsiz savol va javoblar. O'z havolangizni oling, do'stlaringiz sizga anonim yozsin."
+# Bot tavsifi, rasmi va about matni @BotFather orqali qo'yiladi.
 
 
 async def post_init(app: Application):
@@ -850,14 +851,14 @@ async def post_init(app: Application):
     bot = app.bot
     try:
         await bot.set_my_commands(BUYRUQLAR, scope=BotCommandScopeDefault())
-        if sozlama.ADMIN_ID:
-            await bot.set_my_commands(ADMIN_BUYRUQLAR, scope=BotCommandScopeChat(sozlama.ADMIN_ID))
-        if (await bot.get_my_description()).description != TAVSIF:
-            await bot.set_my_description(TAVSIF)
-        if (await bot.get_my_short_description()).short_description != QISQA_TAVSIF:
-            await bot.set_my_short_description(QISQA_TAVSIF)
     except Exception as e:
-        log.warning("Buyruqlar/tavsif o'rnatilmadi: %s", e)
+        log.warning("Buyruqlar o'rnatilmadi: %s", e)
+    if sozlama.ADMIN_ID:
+        try:
+            await bot.set_my_commands(ADMIN_BUYRUQLAR, scope=BotCommandScopeChat(sozlama.ADMIN_ID))
+        except Exception as e:
+            # admin botni hali ochmagan bo'lsa "Chat not found" — keyingi safar o'rnatiladi
+            log.info("Admin buyruqlari hozircha o'rnatilmadi: %s", e)
     await stiker.yukla(bot)
     log.info("@%s ishga tushdi", men.username)
 
