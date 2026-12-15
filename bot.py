@@ -88,6 +88,11 @@ CONTEST_PHOTO = os.environ.get("CONTEST_PHOTO", "")  # ixtiyoriy: kitob rasmi UR
 
 # ----- "Meni qanchalik bilasiz?" (do'st testi) sozlamalari -----
 QUIZ_FILE = os.path.join(DATA_DIR, "quizzes.json")
+# Test endi alohida botda (repodagi bilasizmi/ papkasi). Railway'da shu
+# o'zgaruvchiga yangi botning username'i yozilsa, eski havolalar
+# (t.me/safarovblog_bot?start=q_KOD) va bu botdagi "test yaratish" yangi
+# botga yo'naltiriladi. Bo'sh bo'lsa — eski test avvalgidek shu yerda ishlaydi.
+YANGI_TEST_BOT = os.environ.get("YANGI_TEST_BOT", "").strip().lstrip("@")
 BLOG_URL = "https://t.me/safaroov_blog"   # blog/kanal — kuzatishga taklif
 
 QUIZ_QUESTIONS = [
@@ -562,6 +567,9 @@ async def start(update, context):
         await ptest_start(update, context)
         return
     if args and args[0].startswith("q_"):
+        if YANGI_TEST_BOT:
+            await test_botiga_yonalt(update, args[0][2:])
+            return
         await quiz_start_guess(update, context, args[0][2:])
         return
     if args and args[0].startswith("ref_"):
@@ -872,6 +880,9 @@ async def webapp_amal(data, update, context):
         await ptest_start(update, context)
 
     elif action == "quiz_create":
+        if YANGI_TEST_BOT:
+            await test_botiga_yonalt(update)
+            return
         answers = [str(a).strip()[:80] for a in (data.get("answers") or []) if str(a).strip()][:10]
         if len(answers) < 10:
             await update.message.reply_text(
@@ -990,7 +1001,43 @@ async def quiz_send_question(context, chat_id, message=None):
         await context.bot.send_message(chat_id, head, reply_markup=kb, parse_mode="Markdown")
 
 
+async def test_botiga_yonalt(update, kod=None):
+    """Test endi yangi botda: eski kodlar o'sha botga /import bilan
+    ko'chirilgan va AYNAN shu kod bilan ochiladi."""
+    if kod:
+        havola = f"https://t.me/{YANGI_TEST_BOT}?start=q_{kod.strip().upper()[:16]}"
+        matn = "🧩 Bu test endi yangi botimizda — bosing va davom eting 👇"
+        tugma = "▶️ Testni ochish"
+    else:
+        havola = f"https://t.me/{YANGI_TEST_BOT}?start=yarat"
+        matn = ("🧩 «Meni qanchalik bilasiz?» endi alohida botda — yangi "
+                "savollar, reyting va chiroyli natija kartasi bilan 👇")
+        tugma = "✨ Test yaratish"
+    # update.get_bot(): miniapp.py yasaydigan sun'iy Update'da ham ishlaydi
+    await update.get_bot().send_message(
+        update.effective_chat.id, matn,
+        reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton(tugma, url=havola)]]))
+
+
+async def quiz_export(update, context):
+    """/quiz_export — eski testlar fayli (yangi botga /import uchun)."""
+    if update.effective_user.id != ADMIN_ID:
+        return
+    if not os.path.exists(QUIZ_FILE):
+        await update.message.reply_text("Hali birorta test yaratilmagan — ko'chiradigan narsa yo'q.")
+        return
+    quizzes = load_json(QUIZ_FILE, {})
+    with open(QUIZ_FILE, "rb") as f:
+        await update.message.reply_document(
+            f, filename="quizzes.json",
+            caption=(f"🧩 Eski testlar: {len(quizzes)} ta.\n\n"
+                     "Yangi botga shu faylni yuboring va izohiga /import deb yozing."))
+
+
 async def quiz_start_create(update, context):
+    if YANGI_TEST_BOT:
+        await test_botiga_yonalt(update)
+        return
     track_event("test_dost")
     context.user_data["quiz"] = {"mode": "c", "step": 0, "answers": []}
     await quiz_send_question(context, update.effective_chat.id)
@@ -1450,6 +1497,7 @@ BUYRUQLAR_HAMMA = [
 # Faqat adminga ko'rinadigan buyruqlar (BUYRUQLAR_HAMMA ustiga qo'shiladi)
 BUYRUQLAR_ADMIN = [
     ("panel",        "Boshqaruv markazi"),
+    ("quiz_export",  "Eski testlarni yangi botga ko'chirish"),
     ("iqtibos",      "Iqtibos kartasi (matn bilan)"),
     ("iqtibos_rasm", "Iqtibos kartasi (kitob rasmidan)"),
     ("postlar",      "Agent nomzodlari"),
@@ -1587,6 +1635,7 @@ def main():
     app.add_handler(CommandHandler("xabar", xabar))
     app.add_handler(CommandHandler("tekshir", tekshir))
     app.add_handler(CommandHandler("sinov", quiz_cmd))
+    app.add_handler(CommandHandler("quiz_export", quiz_export))
     app.add_handler(CommandHandler("shaxs", ptest_cmd))
     app.add_handler(CommandHandler("raqam", k2_cmd))
     app.add_handler(CommandHandler("elon2", k2_elon))
