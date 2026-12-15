@@ -732,9 +732,9 @@ function reytingRoyxati(royxat, jami) {
 }
 function natijaEkrani(t, n, yangi) {
   T = null;
-  const tugmalar = [el("button", {class: "btn", on: {click: () => ulash(t.kod, "natija")}}, "Natijani ulashish")];
+  const tugmalar = [el("button", {class: "btn", on: {click: () => { holat.men = null; bor("yarat"); }}}, "O'z testimni tuzish")];
+  tugmalar.push(el("button", {class: "btn ghost mt12", on: {click: () => ulash(t.kod, "natija")}}, "Natijani ulashish"));
   if (storyMumkin() && n.karta) tugmalar.push(el("button", {class: "btn ghost mt12", on: {click: () => storyga(n.karta, t.ism, n.ball, n.jami)}}, "Storyga joylash"));
-  tugmalar.push(el("button", {class: "btn ghost mt12", on: {click: () => { holat.men = null; bor("yarat"); }}}, "O'z testimni tuzish"));
   korsat(
     el("p", {class: "markaz muted", style: "font-weight:700"}, ismni(t.ism) + " qanchalik bilasiz?"),
     halqa(n.ball, n.jami),
