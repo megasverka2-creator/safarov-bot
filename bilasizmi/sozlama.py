@@ -4,6 +4,9 @@ SOZLAMALAR — Railway → Variables
 
   BOT_TOKEN    — @BotFather bergan token (MAJBURIY)
   ADMIN_ID     — sizning Telegram ID'ingiz (statistika, tarqatma, import)
+  QOSHIMCHA_ADMINLAR — ixtiyoriy: yana adminlar ID'lari, vergul bilan
+                 (masalan 123,456). Ular ham admin buyruqlaridan foydalanadi;
+                 ogohlantirishlar faqat ADMIN_ID ga boradi.
   DATA_DIR     — Railway Volume ulangan papka, masalan /data (MAJBURIY:
                  bo'lmasa har deploy'da hamma test o'chib ketadi)
   WEBAPP_URL   — Mini App manzili. Berilmasa Railway'ning o'z domeni
@@ -20,6 +23,12 @@ import re
 
 TOKEN = os.environ.get("BOT_TOKEN", "").strip()
 ADMIN_ID = int(os.environ.get("ADMIN_ID", "0") or "0")
+ADMINLAR = ({ADMIN_ID} | {int(x) for x in re.findall(
+    r"\d+", os.environ.get("QOSHIMCHA_ADMINLAR", ""))}) - {0}
+
+
+def admin_mi(uid):
+    return uid in ADMINLAR
 PORT = int(os.environ.get("PORT", "8080"))
 HOMIY_KANAL = os.environ.get("HOMIY_KANAL", "").strip().lstrip("@")
 # initData imzosi qancha amal qiladi (Mini App uzoq ochiq tursa ham)

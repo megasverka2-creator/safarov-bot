@@ -17,7 +17,7 @@ TUZILISH
 Railway: bu papka ALOHIDA servis (Settings → Root Directory: bilasizmi),
 o'z Volume'i bilan. Sozlamalar — sozlama.py tepasida.
 
-ADMIN BUYRUQLARI (faqat ADMIN_ID):
+ADMIN BUYRUQLARI (ADMIN_ID va QOSHIMCHA_ADMINLAR):
   /stats            — foydalanuvchilar, testlar, yechilganlar
   /reklama          — kanalga forward qilinadigan reklama kartochkasi
                       (hamma uchun ishlaydi; inline: @bot yozilsa ham chiqadi)
@@ -61,8 +61,8 @@ log = logging.getLogger("bilasizmi")
 # YORDAMCHILAR
 # ======================================================================
 def _admin(update):
-    return bool(sozlama.ADMIN_ID) and update.effective_user is not None \
-        and update.effective_user.id == sozlama.ADMIN_ID
+    return update.effective_user is not None \
+        and sozlama.admin_mi(update.effective_user.id)
 
 
 def _ism(user):
@@ -431,9 +431,12 @@ async def post_init(app: Application):
             await app.bot.set_chat_menu_button(
                 menu_button=MenuButtonWebApp("Ochish", WebAppInfo(url)))
         await app.bot.set_my_commands(BUYRUQLAR, scope=BotCommandScopeDefault())
-        if sozlama.ADMIN_ID:
-            await app.bot.set_my_commands(
-                ADMIN_BUYRUQLAR, scope=BotCommandScopeChat(sozlama.ADMIN_ID))
+        for aid in sozlama.ADMINLAR:
+            try:
+                await app.bot.set_my_commands(
+                    ADMIN_BUYRUQLAR, scope=BotCommandScopeChat(aid))
+            except Exception as e:  # admin botni hali ochmagan bo'lishi mumkin
+                log.warning("Admin %s menyusi o'rnatilmadi: %s", aid, e)
     except Exception as e:
         log.warning("Menyu/buyruqlar o'rnatilmadi: %s", e)
     await _kanallarni_tekshir(app, men.id)
@@ -508,7 +511,7 @@ async def cmd_kanal_qosh(update: Update, context: ContextTypes.DEFAULT_TYPE):
 async def on_kanal_tugma(update: Update, context: ContextTypes.DEFAULT_TYPE):
     """kch:<id> — majburiy kanalni o'chirish; kfw:o:<id> — qo'shish."""
     q = update.callback_query
-    if not sozlama.ADMIN_ID or q.from_user.id != sozlama.ADMIN_ID:
+    if not sozlama.admin_mi(q.from_user.id):
         return await q.answer()
     qism = q.data.split(":")
     try:
