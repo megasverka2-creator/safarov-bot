@@ -437,6 +437,7 @@ def kanallar():
 # ======================================================================
 def statistika():
     kun = _hozir() - 86400
+    hafta = _hozir() - 7 * 86400
     with closing(ulan()) as c:
         def bir(sql, *a):
             return c.execute(sql, a).fetchone()[0]
@@ -448,6 +449,15 @@ def statistika():
             "test_24s": bir("SELECT COUNT(*) FROM testlar WHERE yaratildi>?", kun),
             "yechilgan": bir("SELECT COUNT(*) FROM urinishlar WHERE tugadi=1"),
             "yechilgan_24s": bir("SELECT COUNT(*) FROM urinishlar WHERE tugatildi>?", kun),
+            "foydalanuvchi_7k": bir("SELECT COUNT(*) FROM foydalanuvchilar WHERE birinchi>?", hafta),
+            "faol_24s": bir("SELECT COUNT(*) FROM foydalanuvchilar WHERE oxirgi>?", kun),
+            "test_7k": bir("SELECT COUNT(*) FROM testlar WHERE yaratildi>?", hafta),
+            "test_eski": bir("SELECT COUNT(*) FROM testlar WHERE manba='eski'"),
+            "test_tuzgan": bir("SELECT COUNT(DISTINCT egasi) FROM testlar"),
+            "test_tuzgan_yangi": bir("SELECT COUNT(DISTINCT egasi) FROM testlar "
+                                     "WHERE COALESCE(manba,'yangi')!='eski'"),
+            "yechilgan_7k": bir("SELECT COUNT(*) FROM urinishlar WHERE tugatildi>?", hafta),
+            "yechgan_odam": bir("SELECT COUNT(DISTINCT uid) FROM urinishlar WHERE tugadi=1"),
             "ortacha_ball": bir("SELECT ROUND(AVG(ball),1) FROM urinishlar WHERE tugadi=1"),
             "quti": bir("SELECT COUNT(*) FROM qutilar WHERE faol=1"),
             "quti_kanal": bir("SELECT COUNT(*) FROM qutilar WHERE faol=1 AND kanal_id IS NOT NULL"),
