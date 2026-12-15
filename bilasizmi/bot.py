@@ -280,21 +280,49 @@ async def cmd_xabar(update: Update, context: ContextTypes.DEFAULT_TYPE):
             "Yoki rasm/video xabarga reply qilib /xabar yozing.")
         return
     royxat = await _baza(baza.tarqatma_royxati)
-    await update.message.reply_text(f"{len(royxat)} kishiga yuborilmoqda...")
+    _tarqatma["kutish"] = {
+        "matn": matn,
+        "from_chat": reply.chat_id if reply else None,
+        "msg_id": reply.message_id if reply else None,
+        "tugma": reply.reply_markup if reply else None,
+    }
+    await update.message.reply_text(
+        f"Bu xabar {len(royxat)} kishiga yuboriladi (botni bloklaganlar "
+        "hisobga olinmagan). Tugmalari ham birga ketadi.\n\nYuboraymi?",
+        reply_markup=InlineKeyboardMarkup([[
+            InlineKeyboardButton("Ha, yuborish", callback_data="xb:ha"),
+            InlineKeyboardButton("Bekor qilish", callback_data="xb:yoq")]]))
+
+
+async def on_xabar_tasdiq(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    q = update.callback_query
+    if not sozlama.admin_mi(q.from_user.id):
+        return await q.answer()
+    await q.answer()
+    kutish = _tarqatma.pop("kutish", None)
+    if q.data != "xb:ha" or not kutish:
+        await q.edit_message_text("Tarqatma bekor qilindi." if q.data != "xb:ha"
+                                  else "Tasdiqlanadigan xabar topilmadi. Qaytadan /xabar yozing.")
+        return
+    vazifa = _tarqatma["vazifa"]
+    if vazifa and not vazifa.done():
+        await q.edit_message_text("Oldingi tarqatma hali tugamagan.")
+        return
+    royxat = await _baza(baza.tarqatma_royxati)
+    await q.edit_message_text(f"{len(royxat)} kishiga yuborilmoqda...")
     _tarqatma["vazifa"] = asyncio.create_task(
-        _tarqat(context.bot, update.effective_chat.id, royxat, matn,
-                reply.chat_id if reply else None,
-                reply.message_id if reply else None))
+        _tarqat(context.bot, q.message.chat_id, royxat, kutish["matn"],
+                kutish["from_chat"], kutish["msg_id"], kutish["tugma"]))
 
 
-async def _tarqat(bot, admin_chat, royxat, matn, from_chat, msg_id):
+async def _tarqat(bot, admin_chat, royxat, matn, from_chat, msg_id, tugma=None):
     """Fonda ishlaydi: bot bu paytda ham hammaga javob beradi."""
     yetdi = yetmadi = 0
     for uid in royxat:
         for _ in range(3):
             try:
                 if msg_id:
-                    await bot.copy_message(uid, from_chat, msg_id)
+                    await bot.copy_message(uid, from_chat, msg_id, reply_markup=tugma)
                 else:
                     await bot.send_message(uid, matn, disable_web_page_preview=True)
                 yetdi += 1
@@ -585,6 +613,7 @@ def main():
     app.add_handler(CommandHandler("kanallar", cmd_kanallar))
     app.add_handler(CommandHandler("kanal_qosh", cmd_kanal_qosh))
     app.add_handler(CallbackQueryHandler(on_kanal_tugma, pattern=r"^(kch|kfw):"))
+    app.add_handler(CallbackQueryHandler(on_xabar_tasdiq, pattern=r"^xb:"))
     app.add_handler(MessageHandler(filters.ChatType.PRIVATE & filters.FORWARDED, on_forward))
     app.add_handler(InlineQueryHandler(on_inline))
     app.add_error_handler(on_xato)
