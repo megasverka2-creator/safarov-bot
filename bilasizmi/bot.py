@@ -207,22 +207,23 @@ async def cmd_stats(update: Update, context: ContextTypes.DEFAULT_TYPE):
     s = await _baza(baza.statistika)
     ortacha = s["ortacha_ball"] if s["ortacha_ball"] is not None else "—"
     await update.message.reply_text(
-        "Statistika\n\n"
+        "Statistika (faqat shu bot)\n\n"
         "Foydalanuvchilar\n"
         f"Jami: {s['foydalanuvchi']}\n"
         f"Yangi: 24 soatda +{s['foydalanuvchi_24s']}, 7 kunda +{s['foydalanuvchi_7k']}\n"
         f"24 soatda faol: {s['faol_24s']}\n"
         f"Botni bloklagan: {s['bloklagan']}\n\n"
         "Testlar\n"
-        f"Jami: {s['test']} (eski botdan ko'chgan: {s['test_eski']})\n"
+        f"Jami: {s['test']}\n"
         f"Yangi: 24 soatda +{s['test_24s']}, 7 kunda +{s['test_7k']}\n"
-        f"O'z testini tuzgan odamlar: {s['test_tuzgan']} "
-        f"(shu botda tuzgan: {s['test_tuzgan_yangi']})\n\n"
+        f"O'z testini tuzgan odamlar: {s['test_tuzgan']}\n\n"
         "Yechishlar\n"
         f"Jami: {s['yechilgan']}\n"
         f"Yangi: 24 soatda +{s['yechilgan_24s']}, 7 kunda +{s['yechilgan_7k']}\n"
         f"Kamida bitta test yechgan odamlar: {s['yechgan_odam']}\n"
-        f"O'rtacha ball: {ortacha}")
+        f"O'rtacha ball: {ortacha}\n\n"
+        f"Eski botdan ko'chirilgan {s['eski_test']} test va {s['eski_natija']} natija "
+        "bu raqamlarga kirmagan.")
 
 
 _tarqatma = {"vazifa": None}

@@ -436,33 +436,33 @@ def kanallar():
 # STATISTIKA va KO'CHIRISH
 # ======================================================================
 def statistika():
+    """Faqat yangi bot ma'lumotlari. Eski botdan ko'chgan testlar
+    (manba='eski') va ko'chgan natijalar (javoblar IS NULL) hisobga
+    kirmaydi, ular alohida "eski_*" kalitlarida."""
     kun = _hozir() - 86400
     hafta = _hozir() - 7 * 86400
+    yangi_test = "COALESCE(manba,'yangi')!='eski'"
+    yangi_ur = "tugadi=1 AND javoblar IS NOT NULL"
     with closing(ulan()) as c:
         def bir(sql, *a):
             return c.execute(sql, a).fetchone()[0]
         return {
             "foydalanuvchi": bir("SELECT COUNT(*) FROM foydalanuvchilar"),
             "foydalanuvchi_24s": bir("SELECT COUNT(*) FROM foydalanuvchilar WHERE birinchi>?", kun),
-            "bloklagan": bir("SELECT COUNT(*) FROM foydalanuvchilar WHERE bloklagan=1"),
-            "test": bir("SELECT COUNT(*) FROM testlar"),
-            "test_24s": bir("SELECT COUNT(*) FROM testlar WHERE yaratildi>?", kun),
-            "yechilgan": bir("SELECT COUNT(*) FROM urinishlar WHERE tugadi=1"),
-            "yechilgan_24s": bir("SELECT COUNT(*) FROM urinishlar WHERE tugatildi>?", kun),
             "foydalanuvchi_7k": bir("SELECT COUNT(*) FROM foydalanuvchilar WHERE birinchi>?", hafta),
             "faol_24s": bir("SELECT COUNT(*) FROM foydalanuvchilar WHERE oxirgi>?", kun),
-            "test_7k": bir("SELECT COUNT(*) FROM testlar WHERE yaratildi>?", hafta),
-            "test_eski": bir("SELECT COUNT(*) FROM testlar WHERE manba='eski'"),
-            "test_tuzgan": bir("SELECT COUNT(DISTINCT egasi) FROM testlar"),
-            "test_tuzgan_yangi": bir("SELECT COUNT(DISTINCT egasi) FROM testlar "
-                                     "WHERE COALESCE(manba,'yangi')!='eski'"),
-            "yechilgan_7k": bir("SELECT COUNT(*) FROM urinishlar WHERE tugatildi>?", hafta),
-            "yechgan_odam": bir("SELECT COUNT(DISTINCT uid) FROM urinishlar WHERE tugadi=1"),
-            "ortacha_ball": bir("SELECT ROUND(AVG(ball),1) FROM urinishlar WHERE tugadi=1"),
-            "quti": bir("SELECT COUNT(*) FROM qutilar WHERE faol=1"),
-            "quti_kanal": bir("SELECT COUNT(*) FROM qutilar WHERE faol=1 AND kanal_id IS NOT NULL"),
-            "anon_savol": bir("SELECT COUNT(*) FROM anon_savollar"),
-            "anon_javob": bir("SELECT COUNT(*) FROM anon_savollar WHERE holat='javob'"),
+            "bloklagan": bir("SELECT COUNT(*) FROM foydalanuvchilar WHERE bloklagan=1"),
+            "test": bir(f"SELECT COUNT(*) FROM testlar WHERE {yangi_test}"),
+            "test_24s": bir(f"SELECT COUNT(*) FROM testlar WHERE {yangi_test} AND yaratildi>?", kun),
+            "test_7k": bir(f"SELECT COUNT(*) FROM testlar WHERE {yangi_test} AND yaratildi>?", hafta),
+            "test_tuzgan": bir(f"SELECT COUNT(DISTINCT egasi) FROM testlar WHERE {yangi_test}"),
+            "yechilgan": bir(f"SELECT COUNT(*) FROM urinishlar WHERE {yangi_ur}"),
+            "yechilgan_24s": bir(f"SELECT COUNT(*) FROM urinishlar WHERE {yangi_ur} AND tugatildi>?", kun),
+            "yechilgan_7k": bir(f"SELECT COUNT(*) FROM urinishlar WHERE {yangi_ur} AND tugatildi>?", hafta),
+            "yechgan_odam": bir(f"SELECT COUNT(DISTINCT uid) FROM urinishlar WHERE {yangi_ur}"),
+            "ortacha_ball": bir(f"SELECT ROUND(AVG(ball),1) FROM urinishlar WHERE {yangi_ur}"),
+            "eski_test": bir("SELECT COUNT(*) FROM testlar WHERE manba='eski'"),
+            "eski_natija": bir("SELECT COUNT(*) FROM urinishlar WHERE tugadi=1 AND javoblar IS NULL"),
         }
 
 
