@@ -205,13 +205,24 @@ async def cmd_stats(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if not _admin(update):
         return
     s = await _baza(baza.statistika)
+    ortacha = s["ortacha_ball"] if s["ortacha_ball"] is not None else "—"
     await update.message.reply_text(
         "Statistika\n\n"
-        f"Foydalanuvchilar: {s['foydalanuvchi']} (24 soatda +{s['foydalanuvchi_24s']})\n"
-        f"Botni bloklagan: {s['bloklagan']}\n"
-        f"Testlar: {s['test']} (24 soatda +{s['test_24s']})\n"
-        f"Yechilgan: {s['yechilgan']} (24 soatda +{s['yechilgan_24s']})\n"
-        f"O'rtacha ball: {s['ortacha_ball'] if s['ortacha_ball'] is not None else '—'}")
+        "Foydalanuvchilar\n"
+        f"Jami: {s['foydalanuvchi']}\n"
+        f"Yangi: 24 soatda +{s['foydalanuvchi_24s']}, 7 kunda +{s['foydalanuvchi_7k']}\n"
+        f"24 soatda faol: {s['faol_24s']}\n"
+        f"Botni bloklagan: {s['bloklagan']}\n\n"
+        "Testlar\n"
+        f"Jami: {s['test']} (eski botdan ko'chgan: {s['test_eski']})\n"
+        f"Yangi: 24 soatda +{s['test_24s']}, 7 kunda +{s['test_7k']}\n"
+        f"O'z testini tuzgan odamlar: {s['test_tuzgan']} "
+        f"(shu botda tuzgan: {s['test_tuzgan_yangi']})\n\n"
+        "Yechishlar\n"
+        f"Jami: {s['yechilgan']}\n"
+        f"Yangi: 24 soatda +{s['yechilgan_24s']}, 7 kunda +{s['yechilgan_7k']}\n"
+        f"Kamida bitta test yechgan odamlar: {s['yechgan_odam']}\n"
+        f"O'rtacha ball: {ortacha}")
 
 
 _tarqatma = {"vazifa": None}
