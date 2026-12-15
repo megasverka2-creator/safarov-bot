@@ -203,7 +203,7 @@ async def _adminni_ogohlantir(k, xato):
     try:
         await _app.bot.send_message(
             sozlama.ADMIN_ID,
-            f"⚠️ «{k['nomi']}» kanaliga obunani tekshirib bo'lmadi: {xato}\n\n"
+            f"«{k['nomi']}» kanaliga obunani tekshirib bo'lmadi: {xato}\n\n"
             "Bot shu kanalda ADMIN ekanini tekshiring. Ungacha bu kanal "
             "uchun obuna so'ralmaydi. Ro'yxat: /kanallar")
     except Exception:
@@ -411,17 +411,17 @@ async def api_ulash(request):
         if not ur or not ur["tugadi"]:
             return _xato("Avval testni yeching.", 403, "yechilmagan")
         jami = len(test["savollar"])
-        matn = (f"Men {ism}ni {ur['ball']}/{jami} bilar ekanman! 😎\n"
-                f"Siz-chi? Sinab ko'ring 👇")
+        matn = (f"Men {ism}ni {ur['ball']}/{jami} bilar ekanman!\n"
+                f"Siz-chi? Sinab ko'ring:")
         rasm = f"karta/n/{kod}/{uid}/{_karta_imzo(kod, uid)}.jpg"
-        tugmalar = [[InlineKeyboardButton(f"🤔 {ism}ni bilasizmi?", url=havola)],
-                    [InlineKeyboardButton("🧩 O'z testimni tuzish",
+        tugmalar = [[InlineKeyboardButton(f"{ism}ni bilasizmi?", url=havola)],
+                    [InlineKeyboardButton("O'z testimni tuzish",
                                           url=f"https://t.me/{sozlama.BOT_NOMI}?start=yarat")]]
     else:
-        matn = (f"{ism}ni qanchalik bilasiz? 🤔\n"
+        matn = (f"{ism}ni qanchalik bilasiz?\n"
                 f"{len(test['savollar'])} ta savol — sinab ko'ring!")
         rasm = f"karta/t/{kod}.jpg"
-        tugmalar = [[InlineKeyboardButton("▶️ Testni yechish", url=havola)]]
+        tugmalar = [[InlineKeyboardButton("Testni yechish", url=havola)]]
 
     zaxira = {"matn": matn, "havola": havola,
               "ulash_url": f"https://t.me/share/url?url={quote(havola)}&text={quote(matn)}"}
@@ -450,10 +450,10 @@ async def _egasiga_xabar(test, user, blok):
         return
     url = sozlama.webapp_url()
     tugma = (InlineKeyboardMarkup([[InlineKeyboardButton(
-        "📊 Natijalarni ko'rish", web_app=WebAppInfo(f"{url}#m/{test['kod']}"))]])
+        "Natijalarni ko'rish", web_app=WebAppInfo(f"{url}#m/{test['kod']}"))]])
         if url else None)
     orin = f" — reytingda {blok['orin']}-o'rin" if blok.get("orin") else ""
-    matn = (f"🔔 {_ism(user)} sizni {blok['ball']}/{blok['jami']} bildi{orin}!\n"
+    matn = (f"{_ism(user)} sizni {blok['ball']}/{blok['jami']} bildi{orin}!\n"
             f"Testingizni jami {blok['oynadi']} kishi yechdi.")
     try:
         await _app.bot.send_message(test["egasi"], matn, reply_markup=tugma)

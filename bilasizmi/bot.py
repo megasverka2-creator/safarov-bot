@@ -42,7 +42,6 @@ from telegram.ext import (Application, BaseUpdateProcessor, CallbackQueryHandler
                           ContextTypes, InlineQueryHandler, MessageHandler,
                           filters)
 
-import anonim
 import baza
 import eski
 import kanal
@@ -86,11 +85,11 @@ async def _baza(fn, *a):
 
 
 XUSH = (
-    "Salom, {ism}! 👋\n\n"
+    "Salom, {ism}!\n\n"
     "Do'stlaringiz sizni qanchalik yaxshi biladi? Keling, sinab ko'ramiz:\n\n"
-    "1️⃣ 10 ta savolga o'zingiz javob berasiz\n"
-    "2️⃣ Testni do'stlaringizga yuborasiz\n"
-    "3️⃣ Kim sizni eng yaxshi bilishini ko'rasiz 🏆"
+    "1. 10 ta savolga o'zingiz javob berasiz\n"
+    "2. Testni do'stlaringizga yuborasiz\n"
+    "3. Kim sizni eng yaxshi bilishini ko'rasiz"
 )
 
 
@@ -105,18 +104,11 @@ async def cmd_start(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if arg.startswith("q_"):
         await _test_taklifi(update, arg[2:].upper()[:16])
         return
-    if arg.startswith("a_"):
-        await anonim.savol_boshla(update, context, arg[2:])
-        return
-    if arg == "anonim":
-        await anonim.cmd_anonim(update, context)
-        return
     await update.message.reply_text(
         XUSH.format(ism=_ism(user)),
         reply_markup=_klaviatura(
-            [_ilova_tugma("🧩 Test tuzish", "#yarat")],
-            [_ilova_tugma("📊 Mening testlarim", "#mening")],
-            [InlineKeyboardButton("🤫 Anonim savollar", callback_data="an:menu")]))
+            [_ilova_tugma("Test tuzish", "#yarat")],
+            [_ilova_tugma("Mening testlarim", "#mening")]))
 
 
 async def _test_taklifi(update, kod):
@@ -124,23 +116,23 @@ async def _test_taklifi(update, kod):
     test = await _baza(baza.test_ol, kod)
     if not test or not test["faol"]:
         await update.message.reply_text(
-            "😕 Bu test topilmadi yoki muallif uni o'chirgan.\n\n"
+            "Bu test topilmadi yoki muallif uni o'chirgan.\n\n"
             "O'zingiz test yaratib, do'stlaringizni sinab ko'ring!",
-            reply_markup=_klaviatura([_ilova_tugma("🧩 Test tuzish", "#yarat")]))
+            reply_markup=_klaviatura([_ilova_tugma("Test tuzish", "#yarat")]))
         return
     if test["egasi"] == user.id:
         await update.message.reply_text(
-            "Bu sizning testingiz 🙂 Natijalarni shu yerda ko'rasiz:",
+            "Bu sizning testingiz. Natijalarni shu yerda ko'rasiz:",
             reply_markup=_klaviatura(
-                [_ilova_tugma("📊 Natijalar", f"#m/{kod}")]))
+                [_ilova_tugma("Natijalar", f"#m/{kod}")]))
         return
     ur = await _baza(baza.urinish_ol, kod, user.id)
     if ur and ur["tugadi"]:
-        tugma = _ilova_tugma("🏆 Natijamni ko'rish", f"#t/{kod}")
+        tugma = _ilova_tugma("Natijamni ko'rish", f"#t/{kod}")
         izoh = "Siz bu testni yechgansiz — natijangiz va reyting:"
     else:
-        tugma = _ilova_tugma("▶️ Testni boshlash", f"#t/{kod}")
-        izoh = (f"{test['ism']} sizni sinovga chaqirdi! 🤔\n\n"
+        tugma = _ilova_tugma("Testni boshlash", f"#t/{kod}")
+        izoh = (f"{test['ism']} sizni sinovga chaqirdi!\n\n"
                 f"«{test['ism']}ni qanchalik bilasiz?» — "
                 f"{len(test['savollar'])} ta savol, bir daqiqa vaqt.")
     rasm = await asyncio.to_thread(kartalar.taklif_karta, test["ism"],
@@ -152,30 +144,26 @@ async def _test_taklifi(update, kod):
 async def cmd_mening(update: Update, context: ContextTypes.DEFAULT_TYPE):
     testlar = await _baza(baza.mening_testlarim, update.effective_user.id)
     if not testlar:
-        matn = "Hali test yaratmagansiz. Boshlaymizmi? 🙂"
+        matn = "Hali test yaratmagansiz. Boshlaymizmi?"
     else:
         qatorlar = [f"• {t['kod']} — {t['oynadi']} kishi yechdi"
                     + (f", o'rtacha {t['ortacha']}" if t["ortacha"] is not None else "")
                     for t in testlar[:10]]
-        matn = "📊 Testlaringiz:\n\n" + "\n".join(qatorlar)
+        matn = "Testlaringiz:\n\n" + "\n".join(qatorlar)
     await update.message.reply_text(matn, reply_markup=_klaviatura(
-        [_ilova_tugma("📊 Batafsil", "#mening")],
-        [_ilova_tugma("🧩 Yangi test tuzish", "#yarat")]))
+        [_ilova_tugma("Batafsil", "#mening")],
+        [_ilova_tugma("Yangi test tuzish", "#yarat")]))
 
 
 async def cmd_yordam(update: Update, context: ContextTypes.DEFAULT_TYPE):
     await update.message.reply_text(
-        "❓ Qanday ishlaydi?\n\n"
+        "Qanday ishlaydi?\n\n"
         "• «Test tuzish» ni bosing va 10 ta savolga o'zingiz haqingizda "
         "javob bering. Savolni almashtirish yoki o'zingiz yozish mumkin.\n"
         "• Tayyor testni do'stlaringizga yuboring.\n"
         "• Har kim bitta testni bir marta yechadi. Kim yechsa, sizga xabar "
-        "keladi va reyting yangilanadi.\n\n"
-        "🤫 Anonim savollar — /anonim: shaxsiy savol qutisi yoki kanalingiz "
-        "uchun anonim savol-javob.",
-        reply_markup=_klaviatura([_ilova_tugma("🧩 Test tuzish", "#yarat")],
-                                 [InlineKeyboardButton("🤫 Anonim savollar",
-                                                       callback_data="an:menu")]))
+        "keladi va reyting yangilanadi.",
+        reply_markup=_klaviatura([_ilova_tugma("Test tuzish", "#yarat")]))
 
 
 # ======================================================================
@@ -199,10 +187,10 @@ async def on_inline(update: Update, context: ContextTypes.DEFAULT_TYPE):
         natijalar.append(InlineQueryResultPhoto(
             id=f"t_{kod}", photo_url=rasm, thumbnail_url=rasm,
             title=f"{test['ism']}ni qanchalik bilasiz?",
-            caption=f"{test['ism']}ni qanchalik bilasiz? 🤔\n"
+            caption=f"{test['ism']}ni qanchalik bilasiz?\n"
                     f"{len(test['savollar'])} ta savol — sinab ko'ring!",
             reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton(
-                "▶️ Testni yechish", url=sozlama.test_havolasi(kod))]])))
+                "Testni yechish", url=sozlama.test_havolasi(kod))]])))
     try:
         await iq.answer(natijalar, cache_time=30, is_personal=True)
     except Exception as e:
@@ -217,14 +205,12 @@ async def cmd_stats(update: Update, context: ContextTypes.DEFAULT_TYPE):
         return
     s = await _baza(baza.statistika)
     await update.message.reply_text(
-        "📈 Statistika\n\n"
-        f"👤 Foydalanuvchilar: {s['foydalanuvchi']} (24 soatda +{s['foydalanuvchi_24s']})\n"
-        f"🚫 Botni bloklagan: {s['bloklagan']}\n"
-        f"🧩 Testlar: {s['test']} (24 soatda +{s['test_24s']})\n"
-        f"✅ Yechilgan: {s['yechilgan']} (24 soatda +{s['yechilgan_24s']})\n"
-        f"🎯 O'rtacha ball: {s['ortacha_ball'] if s['ortacha_ball'] is not None else '—'}\n\n"
-        f"🤫 Savol qutilari: {s['quti']} (kanalga ulangan: {s['quti_kanal']})\n"
-        f"📩 Anonim savollar: {s['anon_savol']} (javob berilgan: {s['anon_javob']})")
+        "Statistika\n\n"
+        f"Foydalanuvchilar: {s['foydalanuvchi']} (24 soatda +{s['foydalanuvchi_24s']})\n"
+        f"Botni bloklagan: {s['bloklagan']}\n"
+        f"Testlar: {s['test']} (24 soatda +{s['test_24s']})\n"
+        f"Yechilgan: {s['yechilgan']} (24 soatda +{s['yechilgan_24s']})\n"
+        f"O'rtacha ball: {s['ortacha_ball'] if s['ortacha_ball'] is not None else '—'}")
 
 
 _tarqatma = {"vazifa": None}
@@ -247,7 +233,7 @@ async def cmd_xabar(update: Update, context: ContextTypes.DEFAULT_TYPE):
             "Yoki rasm/video xabarga reply qilib /xabar yozing.")
         return
     royxat = await _baza(baza.tarqatma_royxati)
-    await update.message.reply_text(f"📤 {len(royxat)} kishiga yuborilmoqda...")
+    await update.message.reply_text(f"{len(royxat)} kishiga yuborilmoqda...")
     _tarqatma["vazifa"] = asyncio.create_task(
         _tarqat(context.bot, update.effective_chat.id, royxat, matn,
                 reply.chat_id if reply else None,
@@ -280,7 +266,7 @@ async def _tarqat(bot, admin_chat, royxat, matn, from_chat, msg_id):
                 break
         await asyncio.sleep(0.05)          # ~20 ta xabar/soniya
     try:
-        await bot.send_message(admin_chat, f"✅ Yetdi: {yetdi}\n🚫 Yetmadi: {yetmadi}")
+        await bot.send_message(admin_chat, f"Yetdi: {yetdi}\nYetmadi: {yetmadi}")
     except Exception:
         pass
 
@@ -329,11 +315,11 @@ async def on_import(update: Update, context: ContextTypes.DEFAULT_TYPE):
         await update.message.reply_text(f"Fayl o'qilmadi: {e}")
         return
     await update.message.reply_text(
-        "✅ Ko'chirildi\n\n"
-        f"🧩 Testlar: {natija['testlar']}\n"
-        f"✅ Natijalar: {natija['urinishlar']}\n"
-        f"↩️ Oldin ko'chgan: {natija['bor_edi']}\n"
-        f"⚠️ Buzuq yozuvlar: {natija['buzuq']}")
+        "Ko'chirildi\n\n"
+        f"Testlar: {natija['testlar']}\n"
+        f"Natijalar: {natija['urinishlar']}\n"
+        f"Oldin ko'chgan: {natija['bor_edi']}\n"
+        f"Buzuq yozuvlar: {natija['buzuq']}")
 
 
 async def cmd_import(update: Update, context: ContextTypes.DEFAULT_TYPE):
@@ -375,7 +361,6 @@ class FoydalanuvchiNavbati(BaseUpdateProcessor):
 BUYRUQLAR = [
     BotCommand("start", "Bosh sahifa"),
     BotCommand("mening", "Mening testlarim"),
-    BotCommand("anonim", "Anonim savollar"),
     BotCommand("yordam", "Qanday ishlaydi?"),
 ]
 ADMIN_BUYRUQLAR = BUYRUQLAR + [
@@ -411,7 +396,7 @@ async def post_init(app: Application):
 
 
 # ======================================================================
-# MAJBURIY KANALLAR (admin) — test tuzish va savol qutisi ochishdan oldin
+# MAJBURIY KANALLAR (admin) — test tuzishdan oldin
 # ======================================================================
 KANAL_QOSHISH_YORDAMI = (
     "Qo'shish:\n"
@@ -430,15 +415,15 @@ async def cmd_kanallar(update: Update, context: ContextTypes.DEFAULT_TYPE):
 async def _kanallar_royxati(xabar, tahrir=False):
     royxat = await _baza(baza.kanallar)
     if royxat:
-        matn = ("📢 Majburiy kanallar — test tuzish va savol qutisi ochish uchun "
+        matn = ("Majburiy kanallar — test tuzish uchun "
                 "shularga obuna so'raladi:\n\n"
                 + "\n".join(f"• {k['nomi']} — {k['havola']}" for k in royxat)
                 + "\n\nO'chirish uchun pastdagi tugmani bosing.\n\n" + KANAL_QOSHISH_YORDAMI)
-        kb = InlineKeyboardMarkup([[InlineKeyboardButton(f"❌ {k['nomi']}",
+        kb = InlineKeyboardMarkup([[InlineKeyboardButton(f"O'chirish: {k['nomi']}",
                                                          callback_data=f"kch:{k['chat_id']}")]
                                    for k in royxat])
     else:
-        matn = ("📢 Majburiy kanal yo'q — hozir obuna so'ralmaydi.\n\n"
+        matn = ("Majburiy kanal yo'q — hozir obuna so'ralmaydi.\n\n"
                 + KANAL_QOSHISH_YORDAMI)
         kb = None
     if tahrir:
@@ -456,8 +441,8 @@ async def _majburiy_qosh(xabar, bot, ref):
     await _baza(baza.kanal_qosh, k["chat_id"], k["username"], k["nomi"], k["havola"])
     server.kanallarni_yangila()
     await xabar.reply_text(
-        f"✅ «{k['nomi']}» majburiy kanallarga qo'shildi.\n"
-        "Endi test tuzish va savol qutisi ochish uchun shu kanalga obuna so'raladi.\n\n"
+        f"«{k['nomi']}» majburiy kanallarga qo'shildi.\n"
+        "Endi test tuzish uchun shu kanalga obuna so'raladi.\n\n"
         "Ro'yxat: /kanallar")
 
 
@@ -492,20 +477,15 @@ async def on_kanal_tugma(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
 
 async def on_forward(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    """Kanaldan forward qilingan post: admin — tanlaydi, boshqalar — anonim savol."""
+    """Kanaldan forward qilingan post (faqat admin): majburiy kanal qilish."""
     chat = kanal.forward_kanali(update.message)
-    if chat is None:
+    if chat is None or not _admin(update):
         return
-    if _admin(update):
-        await update.message.reply_text(
-            f"«{chat.title}» — nima qilamiz?",
-            reply_markup=InlineKeyboardMarkup([
-                [InlineKeyboardButton("📢 Majburiy obuna kanali qilish",
-                                      callback_data=f"kfw:o:{chat.id}")],
-                [InlineKeyboardButton("🤫 Anonim savollarni yoqish",
-                                      callback_data=f"an:ulash:{chat.id}")]]))
-        return
-    await anonim.kanal_forward(update, context, chat)
+    await update.message.reply_text(
+        f"«{chat.title}» — majburiy obuna kanali qilinsinmi?",
+        reply_markup=InlineKeyboardMarkup([
+            [InlineKeyboardButton("Majburiy obuna kanali qilish",
+                                  callback_data=f"kfw:o:{chat.id}")]]))
 
 
 async def _kanallarni_tekshir(app, bot_id):
@@ -524,7 +504,7 @@ async def _kanallarni_tekshir(app, bot_id):
         try:
             await app.bot.send_message(
                 sozlama.ADMIN_ID,
-                "⚠️ Bu kanallarda obunani tekshirib bo'lmaydi (bot admin emas). "
+                "Bu kanallarda obunani tekshirib bo'lmaydi (bot admin emas). "
                 "Ular uchun obuna so'ralmayapti:\n\n" + "\n".join(muammolar)
                 + "\n\nRo'yxat: /kanallar")
         except Exception:
@@ -554,7 +534,6 @@ def main():
     app.add_handler(CommandHandler("kanal_qosh", cmd_kanal_qosh))
     app.add_handler(CallbackQueryHandler(on_kanal_tugma, pattern=r"^(kch|kfw):"))
     app.add_handler(MessageHandler(filters.ChatType.PRIVATE & filters.FORWARDED, on_forward))
-    anonim.register(app)
     app.add_handler(InlineQueryHandler(on_inline))
     app.add_error_handler(on_xato)
     app.run_polling(allowed_updates=Update.ALL_TYPES, drop_pending_updates=False)

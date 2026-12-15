@@ -302,8 +302,7 @@ function korsat(...tugunlar) {
 function yuklanish() { korsat(el("div", {class: "yuklanmoqda"}, el("div", {class: "aylana"}))); }
 function xatoEkrani(matn, qayta) {
   korsat(el("div", {class: "card markaz mt24"},
-    el("div", {style: "font-size:44px"}, "😕"),
-    el("h2", {class: "mt12", style: "font-size:20px"}, "Nimadir xato ketdi"),
+    el("h2", {style: "font-size:20px"}, "Nimadir xato ketdi"),
     el("p", {class: "muted mt8"}, matn),
     qayta && el("button", {class: "btn mt16", on: {click: qayta}}, "Qayta urinish")));
 }
@@ -328,22 +327,22 @@ async function ulash(kod, tur) {
   try { j = await api("/api/ulash", {kod, tur}); }
   catch (e) { toast(e.message); return; }
   if (j.id && tg && tg.shareMessage && versiya("8.0")) {
-    try { tg.shareMessage(j.id, (ok) => { if (ok) { hap("ok"); toast("Yuborildi! 🎉"); } }); return; } catch (e) {}
+    try { tg.shareMessage(j.id, (ok) => { if (ok) { hap("ok"); toast("Yuborildi!"); } }); return; } catch (e) {}
   }
   if (tg && tg.openTelegramLink) tg.openTelegramLink(j.ulash_url); else window.open(j.ulash_url, "_blank");
 }
 async function nusxala(matn) {
-  try { await navigator.clipboard.writeText(matn); hap("ok"); toast("Havola nusxalandi ✅"); return; } catch (e) {}
+  try { await navigator.clipboard.writeText(matn); hap("ok"); toast("Havola nusxalandi"); return; } catch (e) {}
   const i = el("input", {class: "kiritish", value: matn, readonly: true});
   document.body.append(i); i.select();
-  try { document.execCommand("copy"); toast("Havola nusxalandi ✅"); } catch (e) { toast(matn, 6000); }
+  try { document.execCommand("copy"); toast("Havola nusxalandi"); } catch (e) { toast(matn, 6000); }
   i.remove();
 }
 function storyMumkin() { return !!(tg && tg.shareToStory && versiya("7.8")); }
 function storyga(karta, ism, ball, jami) {
   try {
     tg.shareToStory(location.origin + "/" + karta + "?s=1",
-      {text: "Men " + ismni(ism) + " " + ball + "/" + jami + " bilar ekanman! Siz-chi? 😎"});
+      {text: "Men " + ismni(ism) + " " + ball + "/" + jami + " bilar ekanman! Siz-chi?"});
   } catch (e) { toast("Story ochilmadi"); }
 }
 
@@ -366,19 +365,13 @@ async function boshEkrani(royxatga) {
   const testlar = m.testlar || [];
   const ichi = korsat(
     el("div", {class: "hero"}, pufaklar,
-      el("div", {class: "nishon"}, "✨ 10 ta savol · 1 daqiqa"),
+      el("div", {class: "nishon"}, "10 ta savol · 1 daqiqa"),
       el("h1", null, "Meni qanchalik", el("br"), "bilasiz?"),
       el("p", null, "Savollarga o'zingiz javob bering — do'stlaringiz topishga harakat qiladi. Kim sizni eng yaxshi biladi?")),
-    el("button", {class: "btn mt16", on: {click: () => { hap(); bor("yarat"); }}}, "🧩 Test tuzish"),
+    el("button", {class: "btn mt16", on: {click: () => { hap(); bor("yarat"); }}}, "Test tuzish"),
     testlar.length ? el("div", {class: "mt24", id: "testlarim"},
       el("div", {class: "sarlavha"}, "Mening testlarim"),
       testlar.map(testElementi)) : null,
-    m.bot ? el("button", {class: "element mt16", on: {click: () => {
-        hap(); if (tg && tg.openTelegramLink) tg.openTelegramLink("https://t.me/" + m.bot + "?start=anonim"); }}},
-      el("div", {class: "belgi-doira", style: "font-size:22px"}, "🤫"),
-      el("div", {class: "ichi"}, el("b", null, "Anonim savollar"),
-        el("small", null, "Shaxsiy savol qutisi yoki kanalingiz uchun anonim savol-javob")),
-      el("span", {class: "chevron"}, "›")) : null,
     el("div", {class: "card mt24"},
       el("div", {class: "sarlavha"}, "Qanday ishlaydi?"),
       [["Savollarga javob bering", "10 ta savol: tayyoridan tanlang yoki o'zingiz yozing"],
@@ -404,12 +397,12 @@ function homiy() {
 /* ---------- majburiy obuna (test tuzishdan oldin) ---------- */
 function obunaEkrani(o) {
   const qolgan = o.kanallar.filter((k) => !k.obuna);
-  const tekshirTugma = el("button", {class: "btn ghost mt12", on: {click: () => tekshir(false)}}, "✅ Obuna bo'ldim");
+  const tekshirTugma = el("button", {class: "btn ghost mt12", on: {click: () => tekshir(false)}}, "Obuna bo'ldim");
   async function tekshir(jim) {
     tekshirTugma.disabled = true;
     try {
       const j = await api("/api/obuna?yangila=1");
-      if (!j.kerak || j.obuna) { holat.obunaOk = true; hap("ok"); if (!jim) toast("Rahmat! Boshladik 🎉"); return yaratEkrani(); }
+      if (!j.kerak || j.obuna) { holat.obunaOk = true; hap("ok"); if (!jim) toast("Rahmat! Boshladik"); return yaratEkrani(); }
       if (!jim) { hap("xato"); toast("Hali hamma kanalga obuna bo'lmadingiz."); }
       obunaEkrani(j);
     } catch (e) { if (!jim) toast(e.message); tekshirTugma.disabled = false; }
@@ -417,10 +410,9 @@ function obunaEkrani(o) {
   obunaQaytish = () => tekshir(true);
   korsat(
     el("div", {class: "markaz"},
-      el("div", {style: "font-size:52px;line-height:1"}, "📢"),
-      el("h2", {class: "mt12", style: "font-size:24px"}, "Bir qadam qoldi!"),
+      el("h2", {style: "font-size:24px"}, "Bir qadam qoldi!"),
       el("p", {class: "muted mt8"}, "Test tuzish uchun quyidagi kanal" + (qolgan.length > 1 ? "lar" : "") +
-        "ga obuna bo'ling. Bu bepul va bir soniya vaqt oladi 🙂")),
+        "ga obuna bo'ling. Bu bepul va bir soniya vaqt oladi.")),
     el("div", {class: "card mt16"}, qolgan.map((k) =>
       el("button", {class: "element", on: {click: () => { hap(); tg && tg.openTelegramLink ? tg.openTelegramLink(k.havola) : window.open(k.havola); }}},
         el("div", {class: "belgi-doira"}, bosh_harf(k.nomi)),
@@ -437,8 +429,7 @@ document.addEventListener("visibilitychange", qaytgandaTekshir);
 
 function tashqaridaEkran() {
   korsat(el("div", {class: "card markaz mt24"},
-    el("div", {style: "font-size:44px"}, "📱"),
-    el("h2", {class: "mt12", style: "font-size:20px"}, "Telegram ichida oching"),
+    el("h2", {style: "font-size:20px"}, "Telegram ichida oching"),
     el("p", {class: "muted mt8"}, "Bu sahifa bot ichidagi «Ochish» tugmasi orqali ishlaydi.")));
 }
 
@@ -497,7 +488,7 @@ function ismQadami() {
   }
   yangila();
   korsat(
-    el("h2", {style: "font-size:24px"}, "Avval tanishib olaylik 👋"),
+    el("h2", {style: "font-size:24px"}, "Avval tanishib olaylik"),
     el("p", {class: "muted mt8"}, "Keyin 10 ta savolga o'zingiz haqingizda javob berasiz."),
     el("div", {class: "card mt16"}, el("label", {class: "yorliq"}, "Do'stlaringiz sizni qanday ism bilan ko'rsin?"), kirit, oldindan),
     tugma);
@@ -528,17 +519,17 @@ function savolQadami(k) {
   function keyingi() { Y.qadam = k === SAVOL_SONI - 1 ? SAVOL_SONI : k + 1; yaratSaqla(); yaratQadam(); }
   korsat(
     el("div", {class: "yuqori"}, el("span", null, "Savol " + (k + 1) + " / " + SAVOL_SONI),
-      el("span", {class: "pill"}, "👤 " + (Y.ism || ""))),
+      el("span", {class: "pill"}, (Y.ism || ""))),
     bosqichChizig(k),
     el("div", {class: "card savol-k"},
       el("div", {class: "kim-sorar"}, "O'zingiz haqingizda"),
       el("div", {class: "savol-matn"}, sv.s),
       variantlar,
-      el("button", {class: "havola-btn", on: {click: () => { ozJavob.style.display = "flex"; kirit.focus(); }}}, "✍️ Mening javobim boshqa..."),
+      el("button", {class: "havola-btn", on: {click: () => { ozJavob.style.display = "flex"; kirit.focus(); }}}, "Mening javobim boshqa..."),
       ozJavob),
     el("div", {class: "amallar"},
-      el("button", {class: "btn ghost kichik", on: {click: () => boshqaSavol(k)}}, "🔀 Boshqa savol"),
-      el("button", {class: "btn ghost kichik", on: {click: () => savolVaraqasi(k)}}, "✏️ O'zim yozaman")),
+      el("button", {class: "btn ghost kichik", on: {click: () => boshqaSavol(k)}}, "Boshqa savol"),
+      el("button", {class: "btn ghost kichik", on: {click: () => savolVaraqasi(k)}}, "O'zim yozaman")),
     sv.t != null ? el("button", {class: "btn mt12", on: {click: keyingi}}, k === SAVOL_SONI - 1 ? "Ko'rib chiqish →" : "Keyingisi →") : null);
 }
 function boshqaSavol(k) {
@@ -589,7 +580,7 @@ function savolVaraqasi(k) {
 }
 function koribChiqish() {
   const tayyor = Y.savollar.every((s) => s.t != null);
-  const tugma = el("button", {class: "btn mt16", disabled: !tayyor, on: {click: yarat}}, "🚀 Testni tuzish");
+  const tugma = el("button", {class: "btn mt16", disabled: !tayyor, on: {click: yarat}}, "Testni tuzish");
   korsat(
     el("h2", {style: "font-size:24px"}, "Hammasi to'g'rimi?"),
     el("p", {class: "muted mt8"}, "O'zgartirish uchun savol ustiga bosing."),
@@ -612,7 +603,7 @@ function koribChiqish() {
     } catch (e) {
       if (e.kod === "obuna") { holat.obunaOk = false; return yaratEkrani(); }
       toast(e.message, 4000); hap("xato");
-      tugma.disabled = false; tugma.textContent = "🚀 Testni tuzish";
+      tugma.disabled = false; tugma.textContent = "Testni tuzish";
     }
   }
 }
@@ -626,14 +617,14 @@ async function ulashEkrani(kod) {
   try { t = await api("/api/test/" + kod); } catch (e) { return xatoEkrani(e.message, () => chiz(joriy)); }
   korsat(
     el("div", {class: "markaz"},
-      el("h2", {style: "font-size:26px"}, "Testingiz tayyor! 🎉"),
+      el("h2", {style: "font-size:26px"}, "Testingiz tayyor!"),
       el("p", {class: "muted mt8"}, "Endi do'stlaringizga yuboring — kim sizni eng yaxshi bilar ekan?")),
     el("img", {class: "oldindan mt16", src: t.karta, alt: "Test kartasi"}),
-    el("button", {class: "btn mt16", on: {click: () => ulash(kod, "taklif")}}, "📤 Do'stlarga yuborish"),
+    el("button", {class: "btn mt16", on: {click: () => ulash(kod, "taklif")}}, "Do'stlarga yuborish"),
     el("div", {class: "qator mt12"},
-      el("button", {class: "btn ghost kichik", on: {click: () => nusxala(t.havola)}}, "🔗 Havola"),
-      el("button", {class: "btn ghost kichik", on: {click: () => bor("m/" + kod)}}, "📊 Natijalar")),
-    el("p", {class: "izoh markaz mt16"}, "Kim yechsa — sizga darhol xabar keladi 🔔"));
+      el("button", {class: "btn ghost kichik", on: {click: () => nusxala(t.havola)}}, "Havola"),
+      el("button", {class: "btn ghost kichik", on: {click: () => bor("m/" + kod)}}, "Natijalar")),
+    el("p", {class: "izoh markaz mt16"}, "Kim yechsa — sizga darhol xabar keladi."));
 }
 
 /* =====================================================================
@@ -659,20 +650,19 @@ async function testEkrani(kod) {
     el("p", {class: "markaz muted mt16", style: "font-weight:700"}, t.ism + " sizni sinovga chaqirdi"),
     el("h1", {class: "markaz mt8", style: "font-size:28px;line-height:1.15"}, ismni(t.ism) + " qanchalik bilasiz?"),
     el("div", {class: "chiplar"},
-      el("span", {class: "pill"}, "🧩 " + t.soni + " ta savol"),
+      el("span", {class: "pill"}, t.soni + " ta savol"),
       el("span", {class: "pill"}, "⏱ 1 daqiqa"),
-      el("span", {class: "pill"}, "☝️ Bir marta")),
+      el("span", {class: "pill"}, "Bir marta")),
     el("div", {class: "card mt24"},
       el("p", {class: "muted"}, t.ism + " savollarga o'zi haqida javob bergan. Siz uning javoblarini topishingiz kerak. Har bir savolga faqat bitta javob!")),
     el("button", {class: "btn mt16", on: {click: () => { hap("medium"); yechish(); }}},
-      boshlangan ? "Davom etish (" + boshlangan + "/" + t.soni + ") →" : "▶️ Boshlash"));
+      boshlangan ? "Davom etish (" + boshlangan + "/" + t.soni + ") →" : "Boshlash"));
 }
 function topilmadiEkrani() {
   korsat(el("div", {class: "card markaz mt24"},
-    el("div", {style: "font-size:48px"}, "🔍"),
-    el("h2", {class: "mt12", style: "font-size:20px"}, "Test topilmadi"),
+    el("h2", {style: "font-size:20px"}, "Test topilmadi"),
     el("p", {class: "muted mt8"}, "Havola noto'g'ri yoki muallif testni o'chirgan."),
-    el("button", {class: "btn mt16", on: {click: () => bor("yarat")}}, "🧩 O'z testimni tuzish")));
+    el("button", {class: "btn mt16", on: {click: () => bor("yarat")}}, "O'z testimni tuzish")));
 }
 function yechish() {
   vertikalSurish(false);
@@ -683,7 +673,7 @@ function yechish() {
   const tugmalar = () => Array.from(variantlar.querySelectorAll(".opt"));
   korsat(
     el("div", {class: "yuqori"}, el("span", null, "Savol " + (k + 1) + " / " + T.savollar.length),
-      el("span", {class: "pill"}, "✅ " + T.ball)),
+      el("span", {class: "pill"}, "Ball: " + T.ball)),
     bosqichChizig(k, T.ranglar.concat(["to"])),
     el("div", {class: "card savol-k"},
       el("div", {class: "kim-sorar"}, T.ism + " so'raydi"),
@@ -731,25 +721,24 @@ function halqa(ball, jami) {
   return q;
 }
 function reytingRoyxati(royxat, jami) {
-  const medal = ["🥇", "🥈", "🥉"];
-  return royxat.map((r, i) => el("div", {class: "reyting-q" + (r.men ? " men" : "")},
-    el("span", {class: "o"}, medal[i] || (i + 1)),
+    return royxat.map((r, i) => el("div", {class: "reyting-q" + (r.men ? " men" : "")},
+    el("span", {class: "o"}, i + 1),
     el("div", {class: "ism"}, r.men ? r.ism + " (siz)" : r.ism,
       el("div", {class: "chiziq"}, el("i", {style: "width:" + Math.round(100 * r.ball / jami) + "%"}))),
     el("span", {class: "b"}, r.ball + "/" + jami)));
 }
 function natijaEkrani(t, n, yangi) {
   T = null;
-  const tugmalar = [el("button", {class: "btn", on: {click: () => ulash(t.kod, "natija")}}, "📤 Natijani ulashish")];
-  if (storyMumkin() && n.karta) tugmalar.push(el("button", {class: "btn ghost mt12", on: {click: () => storyga(n.karta, t.ism, n.ball, n.jami)}}, "📸 Storyga joylash"));
-  tugmalar.push(el("button", {class: "btn ghost mt12", on: {click: () => { holat.men = null; bor("yarat"); }}}, "🧩 O'z testimni tuzish"));
+  const tugmalar = [el("button", {class: "btn", on: {click: () => ulash(t.kod, "natija")}}, "Natijani ulashish")];
+  if (storyMumkin() && n.karta) tugmalar.push(el("button", {class: "btn ghost mt12", on: {click: () => storyga(n.karta, t.ism, n.ball, n.jami)}}, "Storyga joylash"));
+  tugmalar.push(el("button", {class: "btn ghost mt12", on: {click: () => { holat.men = null; bor("yarat"); }}}, "O'z testimni tuzish"));
   korsat(
     el("p", {class: "markaz muted", style: "font-weight:700"}, ismni(t.ism) + " qanchalik bilasiz?"),
     halqa(n.ball, n.jami),
     el("div", {class: "baho markaz"}, n.baho),
     el("div", {class: "chiplar"},
-      n.orin ? el("span", {class: "pill"}, "🏆 Reytingda " + n.orin + "-o'rin") : null,
-      el("span", {class: "pill"}, "👥 " + n.oynadi + " kishi yechdi")),
+      n.orin ? el("span", {class: "pill"}, "Reytingda " + n.orin + "-o'rin") : null,
+      el("span", {class: "pill"}, n.oynadi + " kishi yechdi")),
     el("div", {class: "mt24"}, tugmalar),
     el("div", {class: "card mt24"},
       el("div", {class: "sarlavha"}, ismni(t.ism) + " eng yaxshi bilganlar"),
@@ -759,7 +748,7 @@ function natijaEkrani(t, n, yangi) {
       el("div", {class: "mt8"}, n.korib_chiqish.map((q, i) => el("div", {class: "kq", style: "cursor:default"},
         el("span", {class: "n"}, i + 1),
         el("span", null, el("div", {class: "s"}, q.s),
-          el("span", {class: "chip " + (q.j === q.t ? "ok" : "no")}, (q.j === q.t ? "✓ " : "✗ ") + q.v[q.j]),
+          el("span", {class: "chip " + (q.j === q.t ? "ok" : "no")}, q.v[q.j]),
           q.j !== q.t ? el("div", {class: "izoh"}, "To'g'ri javob: " + q.v[q.t]) : null))))) : null,
     homiy());
   if (yangi) { if (n.ball / n.jami >= 0.8) setTimeout(konfetti, 700); hap("ok"); }
@@ -787,12 +776,12 @@ async function egasiEkrani(kod) {
       el("div", {class: "plitka"}, el("b", null, n.oynadi), el("span", null, "yechdi")),
       el("div", {class: "plitka"}, el("b", null, n.ortacha != null ? n.ortacha : "—"), el("span", null, "o'rtacha")),
       el("div", {class: "plitka"}, el("b", null, eng != null ? eng : "—"), el("span", null, "eng yuqori"))),
-    el("button", {class: "btn mt16", on: {click: () => ulash(kod, "taklif")}}, "📤 Do'stlarga yuborish"),
-    el("button", {class: "btn ghost kichik mt12", on: {click: () => nusxala(t.havola)}}, "🔗 Havolani nusxalash"),
+    el("button", {class: "btn mt16", on: {click: () => ulash(kod, "taklif")}}, "Do'stlarga yuborish"),
+    el("button", {class: "btn ghost kichik mt12", on: {click: () => nusxala(t.havola)}}, "Havolani nusxalash"),
     el("div", {class: "card mt24"},
       el("div", {class: "sarlavha"}, "Sizni eng yaxshi bilganlar"),
       n.reyting.length ? reytingRoyxati(n.reyting, n.jami)
-        : el("p", {class: "muted"}, "Hali hech kim yechmadi. Testni do'stlaringizga yuboring 👆")),
+        : el("p", {class: "muted"}, "Hali hech kim yechmadi. Testni do'stlaringizga yuboring.")),
     el("details", {class: "card mt12 yopiq"},
       el("summary", {class: "sarlavha", style: "margin:0"}, "Savollar va javoblaringiz"),
       el("div", {class: "mt8"}, n.savollar.map((q, i) => el("div", {class: "kq", style: "cursor:default"},
@@ -840,7 +829,10 @@ function mavzu() {
     try { tg.BackButton.onClick(orqaga); } catch (e) {}
   }
   const sp = (tg && tg.initDataUnsafe && tg.initDataUnsafe.start_param) || "";
-  let yol = decodeURIComponent((location.hash || "").slice(1));
+  // Telegram hash oxiriga "?tgWebAppData=..." qo'shadi (#t/KOD?tgWebAppData=...),
+  // shuning uchun yo'lni birinchi "?" yoki "&" gacha kesib olamiz.
+  let yol = (location.hash || "").slice(1).split(/[?&]/)[0];
+  try { yol = decodeURIComponent(yol); } catch (e) { yol = ""; }
   if (sp.startsWith("q_")) yol = "t/" + sp.slice(2).toUpperCase();
   else if (sp === "yarat") yol = "yarat";
   if (!/^(bosh|yarat|mening|[tmu]\/[A-Za-z0-9]{4,16})$/.test(yol)) yol = "bosh";

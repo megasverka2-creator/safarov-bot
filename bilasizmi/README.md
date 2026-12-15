@@ -1,18 +1,14 @@
 # «Meni qanchalik bilasiz?» — alohida bot
 
-Botda ikki xizmat bor:
-
-1. **Test** — o'z testingizni tuzasiz, do'stlaringiz uni yechadi, kim sizni eng
-   yaxshi bilishini reytingda ko'rasiz. Hammasi Mini App ichida bo'ladi.
-2. **Anonim savol-javob** — shaxsiy savol qutisi yoki kanal uchun. Kanalda
-   savol va javob tasdiqlangach avtomatik chiqadi.
+Bu faqat test boti: o'z testingizni tuzasiz, do'stlaringiz uni yechadi, kim
+sizni eng yaxshi bilishini reytingda ko'rasiz. Hammasi Mini App ichida bo'ladi.
+Anonim savol-javob alohida botga ko'chiriladi.
 
 ## Fayllar
 
 | Fayl | Vazifasi |
 |---|---|
 | `bot.py` | Telegram: `/start`, test havolalari, inline ulashish, admin buyruqlari |
-| `anonim.py` | Anonim savol-javob: qutilar, savol berish, javob, kanalga chiqarish |
 | `kanal.py` | Kanalni topish, botning huquqlarini tekshirish (umumiy yordamchi) |
 | `server.py` | Mini App sahifasi, API va ulashiladigan rasmlar (bot bilan bitta jarayonda) |
 | `baza.py` | SQLite. To'g'ri javoblar faqat serverda tekshiriladi |
@@ -44,7 +40,7 @@ Botda ikki xizmat bor:
    Shundan keyin eski havolalar va eski botdagi "test tuzish" yangi botga
    yo'naltiriladi.
 
-## Majburiy kanallar (test tuzish va savol qutisi ochishdan oldin)
+## Majburiy kanallar (test tuzishdan oldin)
 
 Kanallarni Railway'da emas, botning o'zida boshqarasiz:
 
@@ -53,24 +49,13 @@ Kanallarni Railway'da emas, botning o'zida boshqarasiz:
 2. `/kanal_qosh @kanal` yozing yoki kanaldan postni botga forward qiling.
 3. `/kanallar` — ro'yxat va o'chirish tugmalari.
 
-Testni **yechish** va anonim savol **yuborish** uchun obuna so'ralmaydi.
-
-## Anonim savol-javob
-
-- **Shaxsiy quti:** `/anonim` → «Shaxsiy savol qutim».
-- **Kanal:** botni kanalga admin qilasiz («Xabar joylash» huquqi bilan). Bot
-  o'zi "Anonim savollarni yoqaymi?" deb yozadi → «Kanalga e'lon chiqarish».
-  Savol kelganda: «Javob berish» → javobni yozasiz → «Tasdiqlash». Savol va
-  javob kanalga chiqadi, savol bergan odamga havola boradi.
-- Savol bergan odam egasiga hech qachon ko'rsatilmaydi. «Bloklash» uni
-  kimligini bilmagan holda to'xtatadi. Bir odam bir qutiga soatiga 6 tadan
-  ortiq savol yubora olmaydi.
+Testni **yechish** uchun obuna so'ralmaydi.
 
 ## Admin buyruqlari
 
 | Buyruq | Vazifasi |
 |---|---|
-| `/stats` | Foydalanuvchilar, testlar, yechilganlar, anonim savollar |
+| `/stats` | Foydalanuvchilar, testlar, yechilganlar |
 | `/kanallar` | Majburiy kanallar ro'yxati va o'chirish |
 | `/kanal_qosh @kanal` | Majburiy kanal qo'shish |
 | `/xabar matn` | Hammaga xabar. Rasm yoki video xabarga reply qilib ham yuborish mumkin |

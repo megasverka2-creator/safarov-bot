@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """
-KANAL yordamchilari — majburiy obuna (admin) va anonim savollar uchun umumiy.
+KANAL yordamchilari — majburiy obuna kanallari (admin) uchun.
 
 Kanalni uch xil ko'rsatish mumkin:
   @kanal  ·  https://t.me/kanal  ·  kanaldan biror postni botga forward qilish
