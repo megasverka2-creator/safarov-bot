@@ -48,7 +48,7 @@ har bir joyga o'zi xohlagan stikerni qo'yadi.
    - `DATA_DIR` = `/data`
 5. Domen shart emas: bot polling rejimida ishlaydi.
 
-Bot ishga tushganda buyruqlar menyusi va bot tavsifini o'zi o'rnatadi.
+Bot ishga tushganda buyruqlar menyusini o'zi o'rnatadi. Rasm, about va tavsif @BotFather orqali qo'yiladi.
 
 ## Admin buyruqlari
 
