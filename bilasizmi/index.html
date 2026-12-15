@@ -746,13 +746,6 @@ function natijaEkrani(t, n, yangi) {
     el("div", {class: "card mt24"},
       el("div", {class: "sarlavha"}, ismni(t.ism) + " eng yaxshi bilganlar"),
       reytingRoyxati(n.reyting, n.jami)),
-    n.korib_chiqish ? el("details", {class: "card mt12 yopiq"},
-      el("summary", {class: "sarlavha", style: "margin:0"}, "Javoblaringiz"),
-      el("div", {class: "mt8"}, n.korib_chiqish.map((q, i) => el("div", {class: "kq", style: "cursor:default"},
-        el("span", {class: "n"}, i + 1),
-        el("span", null, el("div", {class: "s"}, q.s),
-          el("span", {class: "chip " + (q.j === q.t ? "ok" : "no")}, q.v[q.j]),
-          q.j !== q.t ? el("div", {class: "izoh"}, "To'g'ri javob: " + q.v[q.t]) : null))))) : null,
     homiy());
   if (yangi) { if (n.ball / n.jami >= 0.8) setTimeout(konfetti, 700); hap("ok"); }
 }
@@ -785,11 +778,6 @@ async function egasiEkrani(kod) {
       el("div", {class: "sarlavha"}, "Sizni eng yaxshi bilganlar"),
       n.reyting.length ? reytingRoyxati(n.reyting, n.jami)
         : el("p", {class: "muted"}, "Hali hech kim yechmadi. Testni do'stlaringizga yuboring.")),
-    el("details", {class: "card mt12 yopiq"},
-      el("summary", {class: "sarlavha", style: "margin:0"}, "Savollar va javoblaringiz"),
-      el("div", {class: "mt8"}, n.savollar.map((q, i) => el("div", {class: "kq", style: "cursor:default"},
-        el("span", {class: "n"}, i + 1),
-        el("span", null, el("div", {class: "s"}, q.s), el("span", {class: "chip"}, q.v[q.t])))))),
     el("button", {class: "btn xavf mt16", on: {click: () => testniOchir(kod)}}, "Testni o'chirish"));
 }
 function testniOchir(kod) {

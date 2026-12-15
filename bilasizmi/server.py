@@ -155,7 +155,6 @@ async def _natija_bloki(test, uid, egasimi):
     if egasimi:
         balllar = [r["ball"] for r in royxat]
         blok["ortacha"] = round(sum(balllar) / len(balllar), 1) if balllar else None
-        blok["savollar"] = test["savollar"]
         return blok
     ur = await _baza(baza.urinish_ol, test["kod"], uid)
     if not ur or not ur["tugadi"]:
@@ -165,10 +164,8 @@ async def _natija_bloki(test, uid, egasimi):
         "baho": baza.baho(ur["ball"], len(test["savollar"])),
         "karta": f"karta/n/{test['kod']}/{uid}/{_karta_imzo(test['kod'], uid)}.jpg",
     })
-    if ur["javoblar"] is not None:       # eski botdan ko'chganlarda javoblar yo'q
-        blok["korib_chiqish"] = [
-            {"s": sv["s"], "v": sv["v"], "t": sv["t"], "j": j}
-            for sv, j in zip(test["savollar"], ur["javoblar"])]
+    # To'g'ri javoblar natija sahifasida ko'rsatilmaydi: yechgan odam ularni
+    # boshqalarga tarqatib yubormasligi uchun. Faqat reyting va ball.
     return blok
 
 
