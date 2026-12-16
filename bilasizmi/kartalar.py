@@ -5,6 +5,7 @@ KARTALAR — ulashiladigan rasmlar (Pillow)
   taklif_karta(ism)            1080x1080 — "Muslimni qanchalik bilasiz?"
                                (test havolasi bilan birga do'stlarga ketadi)
   reklama_karta()              1080x1080 — kanallarga joylash uchun reklama
+  admin_reklama_karta()        1080x1080 — kanal adminlariga qaratilgan reklama
   chaqiriq_karta()             1080x1080 — test yechilgach "o'z testingizni tuzing"
   natija_karta(ism, kim, ball) 1080x1350 — chatda ulashish uchun
                                1080x1920 (story=True) — Telegram Stories uchun
@@ -208,6 +209,28 @@ def reklama_karta(bot_nomi=""):
 
     d.text((chap, h - 210), "Test tuzing va do'stlaringizni tekshiring",
            font=_shrift(ORTA, 36), fill=OQ_XIRA)
+    if bot_nomi:
+        _tabletka(d, chap, h - 140, f"@{bot_nomi}", _shrift(QALIN, 34),
+                  fon=(255, 255, 255, 235), rang=RANG_1)
+    return _jpeg(rasm)
+
+
+def admin_reklama_karta(bot_nomi=""):
+    """Kanal adminlariga qaratilgan reklama rasmi (1080x1080)."""
+    w = h = 1080
+    rasm = _fon((w, h))
+    d = ImageDraw.Draw(rasm, "RGBA")
+    chap = 96
+
+    _tabletka(d, chap, 110, "KANAL ADMINLARI DIQQATIGA", _shrift(ORTA, 30))
+
+    y = _matn_blok(d, ["Obunachilaringiz", "sizni qanchalik"], _shrift(QALIN, 98),
+                   chap, 290, OQ)
+    _matn_blok(d, ["yaxshi biladi?"], _shrift(QALIN, 98), chap, y + 6,
+               (255, 236, 220))
+
+    d.text((chap, h - 210), "O'zingiz haqingizda test tuzing, bir daqiqa kifoya",
+           font=_shrift(ORTA, 34), fill=OQ_XIRA)
     if bot_nomi:
         _tabletka(d, chap, h - 140, f"@{bot_nomi}", _shrift(QALIN, 34),
                   fon=(255, 255, 255, 235), rang=RANG_1)
