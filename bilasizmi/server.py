@@ -555,6 +555,18 @@ REKLAMA_MATN = ("Yaqinlaringiz sizni qanchalik biladi?\n\n"
                 "ko'ring. Bir daqiqa vaqt oladi.")
 
 
+ADMIN_REKLAMA_MATN = (
+    "Kanal adminlari, obunachilaringiz sizni qanchalik yaxshi bilishini "
+    "sinab ko\u2018ring! \U0001F601\n"
+    "O\u2018zingiz haqingizda 10 ta savoldan iborat test tuzing-da, "
+    "kanalingizga joylang.\n"
+    "Obunachilaringiz testni yechishadi, siz esa kim sizni eng yaxshi "
+    "bilishini reytingda ko\u2018rasiz.\n"
+    "Ham qiziqarli, ham obunachilar bilan yaqinlashish, ham kanalni "
+    "jonlantirish uchun yaxshi imkoniyat. Buning uchun atigi bir daqiqa "
+    "kifoya! \U0001F609")
+
+
 def reklama_tugmasi():
     """Bosilganda bot ochiladi va darhol test tuzishga o'tiladi."""
     return InlineKeyboardMarkup([[InlineKeyboardButton(
