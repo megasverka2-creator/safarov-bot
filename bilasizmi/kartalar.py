@@ -6,6 +6,7 @@ KARTALAR — ulashiladigan rasmlar (Pillow)
                                (test havolasi bilan birga do'stlarga ketadi)
   reklama_karta()              1080x1080 — kanallarga joylash uchun reklama
   admin_reklama_karta()        1080x1080 — kanal adminlariga qaratilgan reklama
+  juftlar_karta()              1080x1080 — juftlar uchun reklama (rasmlar/juftlar.webp)
   chaqiriq_karta()             1080x1080 — test yechilgach "o'z testingizni tuzing"
   natija_karta(ism, kim, ball) 1080x1350 — chatda ulashish uchun
                                1080x1920 (story=True) — Telegram Stories uchun
@@ -26,6 +27,7 @@ from io import BytesIO
 from PIL import Image, ImageChops, ImageDraw, ImageFilter, ImageFont, ImageOps
 
 PAPKA = os.path.join(os.path.dirname(os.path.abspath(__file__)), "fonts")
+RASMLAR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "rasmlar")
 QALIN = os.path.join(PAPKA, "Montserrat-ExtraBold.ttf")
 ORTA = os.path.join(PAPKA, "Montserrat-SemiBold.ttf")
 
@@ -231,6 +233,36 @@ def admin_reklama_karta(bot_nomi=""):
 
     d.text((chap, h - 210), "O'zingiz haqingizda test tuzing, bir daqiqa kifoya",
            font=_shrift(ORTA, 34), fill=OQ_XIRA)
+    if bot_nomi:
+        _tabletka(d, chap, h - 140, f"@{bot_nomi}", _shrift(QALIN, 34),
+                  fon=(255, 255, 255, 235), rang=RANG_1)
+    return _jpeg(rasm)
+
+
+def juftlar_karta(bot_nomi=""):
+    """Juftlar uchun reklama (1080x1080): o'rtada xira kelin-kuyov rasmi."""
+    w = h = 1080
+    rasm = _fon((w, h)).convert("RGBA")
+    try:
+        f = Image.open(os.path.join(RASMLAR, "juftlar.webp")).convert("RGBA")
+        fh = 760
+        fw = int(f.width * fh / f.height)
+        f = f.resize((fw, fh), Image.LANCZOS)
+        f.putalpha(f.split()[3].point(lambda v: int(v * 0.28)))
+        rasm.alpha_composite(f, ((w - fw) // 2 + 40, 230))
+    except OSError:
+        pass  # rasm bo'lmasa ham kartochka chiqsin
+    rasm = rasm.convert("RGB")
+    d = ImageDraw.Draw(rasm, "RGBA")
+    chap = 96
+
+    _tabletka(d, chap, 110, "JUFTLAR UCHUN · 10 TA SAVOL", _shrift(ORTA, 30))
+    y = _matn_blok(d, ["Juftingiz", "sizni qanchalik"], _shrift(QALIN, 104),
+                   chap, 290, OQ)
+    _matn_blok(d, ["biladi?"], _shrift(QALIN, 104), chap, y + 6, (255, 236, 220))
+
+    d.text((chap, h - 210), "O'zaro test tuzing va bir-biringizni sinang",
+           font=_shrift(ORTA, 36), fill=OQ_XIRA)
     if bot_nomi:
         _tabletka(d, chap, h - 140, f"@{bot_nomi}", _shrift(QALIN, 34),
                   fon=(255, 255, 255, 235), rang=RANG_1)

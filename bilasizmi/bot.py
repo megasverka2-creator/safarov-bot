@@ -21,6 +21,7 @@ ADMIN BUYRUQLARI (ADMIN_ID va QOSHIMCHA_ADMINLAR):
   /stats            — foydalanuvchilar, testlar, yechilganlar
   /reklama          — kanalga forward qilinadigan reklama kartochkasi
   /admin_reklama    — kanal adminlariga qaratilgan reklama kartochkasi
+  /juftlar_reklama  — juftlar uchun reklama kartochkasi
                       (hamma uchun ishlaydi; inline: @bot yozilsa ham chiqadi)
   /xabar matn       — hammaga xabar (yoki biror xabarga reply qilib /xabar)
   /zaxira           — bazaning nusxasi fayl bo'lib keladi
@@ -244,6 +245,13 @@ async def cmd_admin_reklama(update: Update, context: ContextTypes.DEFAULT_TYPE):
                                      reply_markup=server.reklama_tugmasi())
 
 
+async def cmd_juftlar_reklama(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    """Juftlar uchun reklama kartochkasi (forward yoki /xabar bilan tarqatish)."""
+    rasm = await asyncio.to_thread(kartalar.juftlar_karta, sozlama.BOT_NOMI)
+    await update.message.reply_photo(rasm, caption=server.JUFTLAR_REKLAMA_MATN,
+                                     reply_markup=server.reklama_tugmasi())
+
+
 async def cmd_stats(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if not _admin(update):
         return
@@ -451,6 +459,7 @@ ADMIN_BUYRUQLAR = BUYRUQLAR + [
     BotCommand("stats", "Statistika"),
     BotCommand("reklama", "Kanal uchun reklama kartochkasi"),
     BotCommand("admin_reklama", "Kanal adminlari uchun reklama"),
+    BotCommand("juftlar_reklama", "Juftlar uchun reklama"),
     BotCommand("kanallar", "Majburiy kanallar"),
     BotCommand("xabar", "Hammaga xabar"),
     BotCommand("zaxira", "Baza nusxasi"),
@@ -616,6 +625,7 @@ def main():
     app.add_handler(CommandHandler("stats", cmd_stats))
     app.add_handler(CommandHandler("reklama", cmd_reklama))
     app.add_handler(CommandHandler("admin_reklama", cmd_admin_reklama))
+    app.add_handler(CommandHandler("juftlar_reklama", cmd_juftlar_reklama))
     app.add_handler(CommandHandler("xabar", cmd_xabar))
     app.add_handler(CommandHandler("zaxira", cmd_zaxira))
     app.add_handler(CommandHandler("import", cmd_import))

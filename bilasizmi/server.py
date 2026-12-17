@@ -567,6 +567,15 @@ ADMIN_REKLAMA_MATN = (
     "kifoya! \U0001F609")
 
 
+JUFTLAR_REKLAMA_MATN = (
+    "Juftingiz sizni qanchalik yaxshi biladi? \U0001F49E\n\n"
+    "O'zingiz haqingizda 10 ta savoldan iborat test tuzing va turmush "
+    "o'rtog'ingizga yuboring. U ham o'z testini tuzib, sizga jo'natsin. "
+    "Kim kimni yaxshiroq bilar ekan, birga bilib olasiz!\n\n"
+    "Ham qiziqarli, ham kulgili, ham bir-biringizni yanada yaqinroq bilish "
+    "uchun ajoyib imkoniyat. Atigi bir daqiqa kifoya \U0001F609")
+
+
 def reklama_tugmasi():
     """Bosilganda bot ochiladi va darhol test tuzishga o'tiladi."""
     return InlineKeyboardMarkup([[InlineKeyboardButton(
