@@ -229,27 +229,81 @@ async def on_inline(update: Update, context: ContextTypes.DEFAULT_TYPE):
 # ======================================================================
 # ADMIN
 # ======================================================================
+# Reklama kartochkalari: (rasm yasovchi, matn) — buyruq va tugmalar uchun
+def _reklamalar():
+    return {
+        "umumiy": ("Umumiy", kartalar.reklama_karta, server.REKLAMA_MATN),
+        "admin": ("Kanal adminlari", kartalar.admin_reklama_karta, server.ADMIN_REKLAMA_MATN),
+        "juftlar": ("Juftlar", kartalar.juftlar_karta, server.JUFTLAR_REKLAMA_MATN),
+    }
+
+
+async def _reklama_yubor(bot, chat_id, tur, admin):
+    """Kartochkani yuboradi. Adminga ostidan "Hammaga yuborish" tugmasi ham
+    keladi: shunda tarqatmani yozmasdan, faqat bosib boshlash mumkin."""
+    _, yasovchi, matn = _reklamalar()[tur]
+    rasm = await asyncio.to_thread(yasovchi, sozlama.BOT_NOMI)
+    xabar = await bot.send_photo(chat_id, rasm, caption=matn,
+                                 reply_markup=server.reklama_tugmasi())
+    if admin:
+        await bot.send_message(
+            chat_id, "Admin: yuqoridagi kartochkani barcha bot foydalanuvchilariga "
+            "yuborish uchun tugmani bosing (avval soni ko'rsatilib, tasdiq so'raladi).",
+            reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton(
+                "Hammaga yuborish", callback_data=f"rx:{xabar.message_id}")]]))
+
+
 async def cmd_reklama(update: Update, context: ContextTypes.DEFAULT_TYPE):
     """Kanalga joylash uchun reklama kartochkasi: shu xabarni kanalga
     forward qilsa bo'ladi (tugmasi bilan ketadi)."""
-    rasm = await asyncio.to_thread(kartalar.reklama_karta, sozlama.BOT_NOMI)
-    await update.message.reply_photo(rasm, caption=server.REKLAMA_MATN,
-                                     reply_markup=server.reklama_tugmasi())
+    await _reklama_yubor(context.bot, update.effective_chat.id, "umumiy", _admin(update))
 
 
 async def cmd_admin_reklama(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    """Kanal adminlariga qaratilgan reklama kartochkasi (forward yoki
-    reply qilib /xabar bilan tarqatish uchun)."""
-    rasm = await asyncio.to_thread(kartalar.admin_reklama_karta, sozlama.BOT_NOMI)
-    await update.message.reply_photo(rasm, caption=server.ADMIN_REKLAMA_MATN,
-                                     reply_markup=server.reklama_tugmasi())
+    """Kanal adminlariga qaratilgan reklama kartochkasi."""
+    await _reklama_yubor(context.bot, update.effective_chat.id, "admin", _admin(update))
 
 
 async def cmd_juftlar_reklama(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    """Juftlar uchun reklama kartochkasi (forward yoki /xabar bilan tarqatish)."""
-    rasm = await asyncio.to_thread(kartalar.juftlar_karta, sozlama.BOT_NOMI)
-    await update.message.reply_photo(rasm, caption=server.JUFTLAR_REKLAMA_MATN,
-                                     reply_markup=server.reklama_tugmasi())
+    """Juftlar uchun reklama kartochkasi."""
+    await _reklama_yubor(context.bot, update.effective_chat.id, "juftlar", _admin(update))
+
+
+def _reklama_paneli():
+    return InlineKeyboardMarkup([[InlineKeyboardButton(
+        f"Reklama: {nom}", callback_data=f"rk:{tur}")]
+        for tur, (nom, _, _) in _reklamalar().items()])
+
+
+async def on_reklama_tugma(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    """rk:<tur> — kartochkani chiqarish; rx:<msg_id> — hammaga yuborishni
+    tasdiqlashga tayyorlash (faqat admin)."""
+    q = update.callback_query
+    if not sozlama.admin_mi(q.from_user.id):
+        return await q.answer()
+    await q.answer()
+    tur, _, qiymat = q.data.partition(":")
+    if tur == "rk":
+        if qiymat in _reklamalar():
+            await _reklama_yubor(context.bot, q.message.chat_id, qiymat, True)
+        return
+    try:
+        msg_id = int(qiymat)
+    except ValueError:
+        return
+    vazifa = _tarqatma["vazifa"]
+    if vazifa and not vazifa.done():
+        await q.message.reply_text("Oldingi tarqatma hali tugamagan.")
+        return
+    royxat = await _baza(baza.tarqatma_royxati)
+    _tarqatma["kutish"] = {"matn": "", "from_chat": q.message.chat_id,
+                           "msg_id": msg_id, "tugma": server.reklama_tugmasi()}
+    await q.edit_message_text(
+        f"Kartochka {len(royxat)} kishiga yuboriladi (botni bloklaganlar "
+        "hisobga olinmagan). «Test tuzish» tugmasi ham birga ketadi.\n\nYuboraymi?",
+        reply_markup=InlineKeyboardMarkup([[
+            InlineKeyboardButton("Ha, yuborish", callback_data="xb:ha"),
+            InlineKeyboardButton("Bekor qilish", callback_data="xb:yoq")]]))
 
 
 async def cmd_stats(update: Update, context: ContextTypes.DEFAULT_TYPE):
@@ -274,7 +328,8 @@ async def cmd_stats(update: Update, context: ContextTypes.DEFAULT_TYPE):
         f"Kamida bitta test yechgan odamlar: {s['yechgan_odam']}\n"
         f"O'rtacha ball: {ortacha}\n\n"
         f"Eski botdan ko'chirilgan {s['eski_test']} test va {s['eski_natija']} natija "
-        "bu raqamlarga kirmagan.")
+        "bu raqamlarga kirmagan.",
+        reply_markup=_reklama_paneli())
 
 
 _tarqatma = {"vazifa": None}
@@ -635,6 +690,7 @@ def main():
     app.add_handler(CommandHandler("kanal_qosh", cmd_kanal_qosh))
     app.add_handler(CallbackQueryHandler(on_kanal_tugma, pattern=r"^(kch|kfw):"))
     app.add_handler(CallbackQueryHandler(on_xabar_tasdiq, pattern=r"^xb:"))
+    app.add_handler(CallbackQueryHandler(on_reklama_tugma, pattern=r"^(rk|rx):"))
     app.add_handler(MessageHandler(filters.ChatType.PRIVATE & filters.FORWARDED, on_forward))
     app.add_handler(InlineQueryHandler(on_inline))
     app.add_error_handler(on_xato)
