@@ -576,7 +576,7 @@ JUFTLAR_REKLAMA_MATN = (
     "uchun ajoyib imkoniyat. Atigi bir daqiqa kifoya \U0001F609")
 
 OILA_REKLAMA_MATN = (
-    "O'zbek family gruppalardagi qarindoshlaringiz sizni qanchalik biladi? \U0001F604\n\n"
+    "Uzkiy family gruppalardagi qarindoshlaringiz sizni qanchalik biladi?)\n\n"
     "Gruppada faqat \"Xayrli tong\" otkritkalari aylanib yuribdimi? "
     "Keling, biroz jonlantiramiz!\n\n"
     "O'zingiz haqingizda 10 ta savollik test tuzing-da, family gruppaga "

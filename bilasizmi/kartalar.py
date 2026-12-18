@@ -277,7 +277,7 @@ def oila_karta(bot_nomi=""):
     """
     w, h = 1080, 1350
     rasm = _fon((w, h)).convert("RGBA")
-    tepa = 440   # rasm shu yerdan boshlanadi
+    tepa = 480   # rasm shu yerdan boshlanadi
     try:
         f = Image.open(os.path.join(RASMLAR, "oila.webp")).convert("RGBA")
         f = f.resize((w, int(f.height * w / f.width)), Image.LANCZOS)
@@ -306,11 +306,13 @@ def oila_karta(bot_nomi=""):
     d = ImageDraw.Draw(rasm, "RGBA")
     chap = 96
 
-    _tabletka(d, chap, 80, "O'ZBEK FAMILY GRUPPALAR UCHUN · 10 TA SAVOL",
+    _tabletka(d, chap, 72, "FAMILY GRUPPALAR UCHUN · 10 TA SAVOL",
               _shrift(ORTA, 30))
-    y = _matn_blok(d, ["Qarindoshlaringiz", "sizni qanchalik"],
-                   _shrift(QALIN, 92), chap, 190, OQ)
-    _matn_blok(d, ["biladi?"], _shrift(QALIN, 92), chap, y + 6, (255, 236, 220))
+    y = _matn_blok(d, ["Uzkiy family gruppalardagi"], _shrift(QALIN, 58),
+                   chap, 176, (255, 236, 220))
+    y = _matn_blok(d, ["qarindoshlaringiz", "sizni qanchalik"],
+                   _shrift(QALIN, 88), chap, y + 8, OQ)
+    _matn_blok(d, ["biladi?)"], _shrift(QALIN, 88), chap, y, OQ)
 
     d.text((chap, h - 282), "Gruppada \u201cXayrli tong\u201ddan boshqa gap yo'qmi?",
            font=_shrift(ORTA, 34), fill=OQ_XIRA)
