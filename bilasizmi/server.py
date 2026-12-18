@@ -575,6 +575,15 @@ JUFTLAR_REKLAMA_MATN = (
     "Ham qiziqarli, ham kulgili, ham bir-biringizni yanada yaqinroq bilish "
     "uchun ajoyib imkoniyat. Atigi bir daqiqa kifoya \U0001F609")
 
+OILA_REKLAMA_MATN = (
+    "Oilangiz va qarindoshlaringiz sizni qanchalik yaxshi biladi? \U0001F60A\n\n"
+    "O'zingiz haqingizda 10 ta savoldan iborat test tuzing va oilaviy guruhga "
+    "yoki qarindoshlar guruhiga tashlang. Opa-singil, aka-uka, xola, amma, "
+    "tog'a, jiyanlar yechishadi, siz esa kim sizni eng yaxshi bilishini "
+    "reytingda ko'rasiz.\n\n"
+    "Ham kulgili, ham qiziqarli, guruh ham jonlanib qoladi. "
+    "Atigi bir daqiqa kifoya \U0001F609")
+
 
 def reklama_tugmasi():
     """Bosilganda bot ochiladi va darhol test tuzishga o'tiladi."""

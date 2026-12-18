@@ -269,6 +269,60 @@ def juftlar_karta(bot_nomi=""):
     return _jpeg(rasm)
 
 
+def oila_karta(bot_nomi=""):
+    """Oila va qarindoshlar uchun reklama (1080x1350).
+
+    Tepada matn, pastda dasturxon atrofidagi oila rasmi (fonga
+    yumshoq qo'shilib ketadi). Rasm muallifi burchakda ko'rsatiladi.
+    """
+    w, h = 1080, 1350
+    rasm = _fon((w, h)).convert("RGBA")
+    tepa = 440   # rasm shu yerdan boshlanadi
+    try:
+        f = Image.open(os.path.join(RASMLAR, "oila.webp")).convert("RGBA")
+        f = f.resize((w, int(f.height * w / f.width)), Image.LANCZOS)
+        f = f.crop((0, 0, w, h - tepa))
+        # brend rangiga ozgina bo'yaymiz, rasm fon bilan uyg'un bo'lsin
+        f = Image.alpha_composite(
+            f, Image.new("RGBA", f.size, RANG_1 + (60,)))
+        # tepa qirrasi fonga sekin singib ketadi
+        fh = f.height
+        niqob = Image.new("L", (1, fh))
+        for y in range(fh):
+            niqob.putpixel((0, y), min(255, int(255 * y / 320)))
+        f.putalpha(niqob.resize((w, fh)))
+        rasm.alpha_composite(f, (0, tepa))
+        # pastki yozuvlar o'qilishi uchun pastni qoraytiramiz
+        soya = Image.new("L", (1, 360))
+        for y in range(360):
+            soya.putpixel((0, y), int(200 * (y / 359) ** 1.4))
+        qora = Image.new("RGBA", (w, 360), (20, 8, 40, 255))
+        qora.putalpha(soya.resize((w, 360)))
+        rasm.alpha_composite(qora, (0, h - 360))
+    except OSError:
+        pass  # rasm bo'lmasa ham kartochka chiqsin
+    rasm = rasm.convert("RGB")
+    d = ImageDraw.Draw(rasm, "RGBA")
+    chap = 96
+
+    _tabletka(d, chap, 80, "OILA VA QARINDOSHLAR · 10 TA SAVOL",
+              _shrift(ORTA, 30))
+    y = _matn_blok(d, ["Oilangiz", "sizni qanchalik"], _shrift(QALIN, 104),
+                   chap, 190, OQ)
+    _matn_blok(d, ["biladi?"], _shrift(QALIN, 104), chap, y + 6, (255, 236, 220))
+
+    d.text((chap, h - 220), "Test tuzing va oilaviy guruhga tashlang",
+           font=_shrift(ORTA, 36), fill=OQ)
+    if bot_nomi:
+        _tabletka(d, chap, h - 150, f"@{bot_nomi}", _shrift(QALIN, 34),
+                  fon=(255, 255, 255, 235), rang=RANG_1)
+    sh = _shrift(ORTA, 22)
+    muallif = "Rasm: @ayeh_designs"
+    d.text((w - 40 - sh.getlength(muallif), h - 48), muallif, font=sh,
+           fill=(255, 255, 255, 150))
+    return _jpeg(rasm)
+
+
 def _halqa(d, markaz, radius, qalinlik, ulush):
     """Ball halqasi: xira to'liq doira + yorug' yoy (uchlari yumaloq)."""
     cx, cy = markaz
