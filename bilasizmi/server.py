@@ -576,12 +576,12 @@ JUFTLAR_REKLAMA_MATN = (
     "uchun ajoyib imkoniyat. Atigi bir daqiqa kifoya \U0001F609")
 
 OILA_REKLAMA_MATN = (
-    "Oilangiz va qarindoshlaringiz sizni qanchalik yaxshi biladi? \U0001F60A\n\n"
-    "O'zingiz haqingizda 10 ta savoldan iborat test tuzing va oilaviy guruhga "
-    "yoki qarindoshlar guruhiga tashlang. Opa-singil, aka-uka, xola, amma, "
-    "tog'a, jiyanlar yechishadi, siz esa kim sizni eng yaxshi bilishini "
-    "reytingda ko'rasiz.\n\n"
-    "Ham kulgili, ham qiziqarli, guruh ham jonlanib qoladi. "
+    "O'zbek family gruppalardagi qarindoshlaringiz sizni qanchalik biladi? \U0001F604\n\n"
+    "Gruppada faqat \"Xayrli tong\" otkritkalari aylanib yuribdimi? "
+    "Keling, biroz jonlantiramiz!\n\n"
+    "O'zingiz haqingizda 10 ta savollik test tuzing-da, family gruppaga "
+    "tashlang. Kim sizni eng yaxshi bilishini reyting ko'rsatadi. Balki "
+    "xolangiz birinchi chiqar, balki aka-ukangiz oxirida qolar \U0001F605\n\n"
     "Atigi bir daqiqa kifoya \U0001F609")
 
 
