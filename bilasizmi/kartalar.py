@@ -270,7 +270,7 @@ def juftlar_karta(bot_nomi=""):
 
 
 def oila_karta(bot_nomi=""):
-    """Oila va qarindoshlar uchun reklama (1080x1350).
+    """O'zbek family gruppalar uchun reklama (1080x1350).
 
     Tepada matn, pastda dasturxon atrofidagi oila rasmi (fonga
     yumshoq qo'shilib ketadi). Rasm muallifi burchakda ko'rsatiladi.
@@ -293,26 +293,29 @@ def oila_karta(bot_nomi=""):
         f.putalpha(niqob.resize((w, fh)))
         rasm.alpha_composite(f, (0, tepa))
         # pastki yozuvlar o'qilishi uchun pastni qoraytiramiz
-        soya = Image.new("L", (1, 360))
-        for y in range(360):
-            soya.putpixel((0, y), int(200 * (y / 359) ** 1.4))
-        qora = Image.new("RGBA", (w, 360), (20, 8, 40, 255))
-        qora.putalpha(soya.resize((w, 360)))
-        rasm.alpha_composite(qora, (0, h - 360))
+        sb = 440
+        soya = Image.new("L", (1, sb))
+        for y in range(sb):
+            soya.putpixel((0, y), int(225 * min(1, y / (sb * 0.6)) ** 1.3))
+        qora = Image.new("RGBA", (w, sb), (20, 8, 40, 255))
+        qora.putalpha(soya.resize((w, sb)))
+        rasm.alpha_composite(qora, (0, h - sb))
     except OSError:
         pass  # rasm bo'lmasa ham kartochka chiqsin
     rasm = rasm.convert("RGB")
     d = ImageDraw.Draw(rasm, "RGBA")
     chap = 96
 
-    _tabletka(d, chap, 80, "OILA VA QARINDOSHLAR · 10 TA SAVOL",
+    _tabletka(d, chap, 80, "O'ZBEK FAMILY GRUPPALAR UCHUN · 10 TA SAVOL",
               _shrift(ORTA, 30))
-    y = _matn_blok(d, ["Oilangiz", "sizni qanchalik"], _shrift(QALIN, 104),
-                   chap, 190, OQ)
-    _matn_blok(d, ["biladi?"], _shrift(QALIN, 104), chap, y + 6, (255, 236, 220))
+    y = _matn_blok(d, ["Qarindoshlaringiz", "sizni qanchalik"],
+                   _shrift(QALIN, 92), chap, 190, OQ)
+    _matn_blok(d, ["biladi?"], _shrift(QALIN, 92), chap, y + 6, (255, 236, 220))
 
-    d.text((chap, h - 220), "Test tuzing va oilaviy guruhga tashlang",
-           font=_shrift(ORTA, 36), fill=OQ)
+    d.text((chap, h - 282), "Gruppada \u201cXayrli tong\u201ddan boshqa gap yo'qmi?",
+           font=_shrift(ORTA, 34), fill=OQ_XIRA)
+    d.text((chap, h - 226), "Test tuzing va family gruppaga tashlang",
+           font=_shrift(QALIN, 38), fill=OQ)
     if bot_nomi:
         _tabletka(d, chap, h - 150, f"@{bot_nomi}", _shrift(QALIN, 34),
                   fon=(255, 255, 255, 235), rang=RANG_1)
