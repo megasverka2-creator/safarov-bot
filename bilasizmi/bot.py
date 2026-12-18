@@ -22,6 +22,7 @@ ADMIN BUYRUQLARI (ADMIN_ID va QOSHIMCHA_ADMINLAR):
   /reklama          — kanalga forward qilinadigan reklama kartochkasi
   /admin_reklama    — kanal adminlariga qaratilgan reklama kartochkasi
   /juftlar_reklama  — juftlar uchun reklama kartochkasi
+  /oila_reklama     — oila va qarindoshlar uchun reklama kartochkasi
                       (hamma uchun ishlaydi; inline: @bot yozilsa ham chiqadi)
   /xabar matn       — hammaga xabar (yoki biror xabarga reply qilib /xabar)
   /zaxira           — bazaning nusxasi fayl bo'lib keladi
@@ -235,6 +236,7 @@ def _reklamalar():
         "umumiy": ("Umumiy", kartalar.reklama_karta, server.REKLAMA_MATN),
         "admin": ("Kanal adminlari", kartalar.admin_reklama_karta, server.ADMIN_REKLAMA_MATN),
         "juftlar": ("Juftlar", kartalar.juftlar_karta, server.JUFTLAR_REKLAMA_MATN),
+        "oila": ("Oila", kartalar.oila_karta, server.OILA_REKLAMA_MATN),
     }
 
 
@@ -267,6 +269,11 @@ async def cmd_admin_reklama(update: Update, context: ContextTypes.DEFAULT_TYPE):
 async def cmd_juftlar_reklama(update: Update, context: ContextTypes.DEFAULT_TYPE):
     """Juftlar uchun reklama kartochkasi."""
     await _reklama_yubor(context.bot, update.effective_chat.id, "juftlar", _admin(update))
+
+
+async def cmd_oila_reklama(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    """Oila va qarindoshlar uchun reklama kartochkasi."""
+    await _reklama_yubor(context.bot, update.effective_chat.id, "oila", _admin(update))
 
 
 def _reklama_paneli():
@@ -515,6 +522,7 @@ ADMIN_BUYRUQLAR = BUYRUQLAR + [
     BotCommand("reklama", "Kanal uchun reklama kartochkasi"),
     BotCommand("admin_reklama", "Kanal adminlari uchun reklama"),
     BotCommand("juftlar_reklama", "Juftlar uchun reklama"),
+    BotCommand("oila_reklama", "Oila va qarindoshlar uchun reklama"),
     BotCommand("kanallar", "Majburiy kanallar"),
     BotCommand("xabar", "Hammaga xabar"),
     BotCommand("zaxira", "Baza nusxasi"),
@@ -681,6 +689,7 @@ def main():
     app.add_handler(CommandHandler("reklama", cmd_reklama))
     app.add_handler(CommandHandler("admin_reklama", cmd_admin_reklama))
     app.add_handler(CommandHandler("juftlar_reklama", cmd_juftlar_reklama))
+    app.add_handler(CommandHandler("oila_reklama", cmd_oila_reklama))
     app.add_handler(CommandHandler("xabar", cmd_xabar))
     app.add_handler(CommandHandler("zaxira", cmd_zaxira))
     app.add_handler(CommandHandler("import", cmd_import))
