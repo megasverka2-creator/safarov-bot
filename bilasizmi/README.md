@@ -16,7 +16,7 @@ Anonim savol-javob alohida botga ko'chiriladi.
 | `kartalar.py` | Taklif va natija rasmlari (chat va Stories uchun) |
 | `eski.py` | @safarovblog_bot'dagi eski testlarni ko'chirish |
 | `index.html` | Mini App |
-| `memlar.py`, `memlar/` | Javobdan keyin chiqadigan kulgili memlar va stikerpaketlar |
+| `memlar.py`, `memlar/` | Javobdan keyin va 10/10 natijada chiqadigan memlar |
 
 ## Railway'ga joylash
 
@@ -62,9 +62,7 @@ Testni **yechish** uchun obuna so'ralmaydi.
 | `/xabar matn` | Hammaga xabar. Rasm yoki video xabarga reply qilib ham yuborish mumkin |
 | `/zaxira` | Bazaning nusxasi fayl bo'lib keladi |
 | `/import` | Eski testlarni ko'chirish |
-| `/memlar` | Javob memlari va qo'shilgan stikerpaketlar ro'yxati |
-| `/mem_stiker havola` | Telegram stikerpaketini memlarga qo'shish |
-| `/mem_ochir nom` | Stikerpaketni olib tashlash |
+| `/memlar` | Javob memlari soni (qo'shish: botga stiker yoki GIF yuborish) |
 
 ## Javob memlari
 
@@ -75,8 +73,13 @@ papkasidagi videolar ishlatiladi: ovozsiz, eni 360px gacha bo'lgan kichik mp4.
     ffmpeg -i gif.mp4 -an -vf "scale='min(360,iw)':-2,fps=24,format=yuv420p" \
       -c:v libx264 -crf 27 -movflags +faststart memlar/togri/nom.mp4
 
-Stikerpaketni bot o'zi yuklab oladi: `/mem_stiker https://t.me/addstickers/Nomi`.
-Fayllar `DATA_DIR/memlar/` ga (volume) saqlanadi. Stiker emojisiga qarab
-to'g'ri yoki xato guruhiga tushadi, emoji aniq bo'lmasa ikkalasiga ham.
-Animatsion `.tgs` stikerlar brauzerda o'ynamaydi, ular o'tkaziladi; video
-(`.webm`) stikerlar webm'ni o'ynata olmaydigan telefonlarda ko'rsatilmaydi.
+Hamma savolni topgan odamning natija sahifasi tepasida `memlar/zor/` dagi
+video chiqadi (ovozsiz boshlanadi, "Ovozni yoqish" tugmasi bor).
+
+Adminlar memni botning o'zidan qo'shadi: botga stiker yoki GIF yuboradi, bot
+"To'g'ri javob / Xato javob / 10/10 natija" tugmalarini chiqaradi. Video
+bo'lsa izohiga `/mem` deb yoziladi. Shu stikerni qayta yuborsa, guruhini
+almashtirish yoki o'chirish mumkin. Fayllar `DATA_DIR/memlar/` ga (volume)
+saqlanadi. Animatsion `.tgs` stikerlar brauzerda o'ynamaydi; video (`.webm`)
+stikerlar webm'ni o'ynata olmaydigan telefonlarda ko'rsatilmaydi, shuning
+uchun GIF yoki oddiy stiker ishonchliroq.
