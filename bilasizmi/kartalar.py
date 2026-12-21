@@ -7,6 +7,7 @@ KARTALAR — ulashiladigan rasmlar (Pillow)
   reklama_karta()              1080x1080 — kanallarga joylash uchun reklama
   admin_reklama_karta()        1080x1080 — kanal adminlariga qaratilgan reklama
   juftlar_karta()              1080x1080 — juftlar uchun reklama (rasmlar/juftlar.webp)
+  dost_karta()                 1080x1080 — do'st yoki podpischik reklamasi (tayyor rasm: rasmlar/dost_podpischik.jpg)
   chaqiriq_karta()             1080x1080 — test yechilgach "o'z testingizni tuzing"
   natija_karta(ism, kim, ball) 1080x1350 — chatda ulashish uchun
                                1080x1920 (story=True) — Telegram Stories uchun
@@ -326,6 +327,16 @@ def oila_karta(bot_nomi=""):
     d.text((w - 40 - sh.getlength(muallif), h - 48), muallif, font=sh,
            fill=(255, 255, 255, 150))
     return _jpeg(rasm)
+
+
+def dost_karta(bot_nomi=""):
+    """"Sizni kim ko'proq biladi — do'stingizmi yoki podpischik?" reklamasi.
+
+    Kartochka tayyor dizayn (rasmlar/dost_podpischik.jpg) sifatida saqlangan,
+    Muslim tasdiqlagan ko'rinishi aynan shu holicha yuboriladi.
+    """
+    with open(os.path.join(RASMLAR, "dost_podpischik.jpg"), "rb") as f:
+        return f.read()
 
 
 def _halqa(d, markaz, radius, qalinlik, ulush):

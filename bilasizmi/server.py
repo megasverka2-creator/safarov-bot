@@ -575,6 +575,13 @@ JUFTLAR_REKLAMA_MATN = (
     "Ham qiziqarli, ham kulgili, ham bir-biringizni yanada yaqinroq bilish "
     "uchun ajoyib imkoniyat. Atigi bir daqiqa kifoya \U0001F609")
 
+DOST_REKLAMA_MATN = (
+    "Sizni kim ko'proq biladi \u2014 do'stingizmi yoki \u201cpodpischik\u201d?\n\n"
+    "O'zingiz haqingizda 10 ta savollik test tuzing va uni ham eng yaqin "
+    "do'stingizga, ham sizni faqat storilardan biladigan podpischikka "
+    "yuboring. Kim ko'proq topadi, reyting ko'rsatadi \U0001F605\n\n"
+    "Atigi bir daqiqa kifoya \U0001F609")
+
 OILA_REKLAMA_MATN = (
     "Uzkiy family gruppalardagi qarindoshlaringiz sizni qanchalik biladi?)\n\n"
     "Gruppada faqat \"Xayrli tong\" otkritkalari aylanib yuribdimi? "
