@@ -27,6 +27,9 @@ ADMIN BUYRUQLARI (ADMIN_ID va QOSHIMCHA_ADMINLAR):
                       (hamma uchun ishlaydi; inline: @bot yozilsa ham chiqadi)
   /xabar matn       — hammaga xabar (yoki biror xabarga reply qilib /xabar)
   /zaxira           — bazaning nusxasi fayl bo'lib keladi
+  /memlar           — javoblardan keyin chiqadigan memlar ro'yxati
+  /mem_stiker havola — Telegram stikerpaketini memlarga qo'shish
+  /mem_ochir nom    — stikerpaketni olib tashlash
   /import           — eski botdan olingan quizzes.json'ni shu buyruq bilan
                       caption qilib yuboring
 """
@@ -52,6 +55,7 @@ import baza
 import eski
 import kanal
 import kartalar
+import memlar
 import server
 import sozlama
 
@@ -532,6 +536,7 @@ ADMIN_BUYRUQLAR = BUYRUQLAR + [
     BotCommand("oila_reklama", "Oila va qarindoshlar uchun reklama"),
     BotCommand("dost_reklama", "Do'st yoki podpischik reklamasi"),
     BotCommand("kanallar", "Majburiy kanallar"),
+    BotCommand("memlar", "Javoblardagi memlar va stikerlar"),
     BotCommand("xabar", "Hammaga xabar"),
     BotCommand("zaxira", "Baza nusxasi"),
     BotCommand("import", "Eski testlarni ko'chirish"),
@@ -684,6 +689,61 @@ async def on_xato(update, context: ContextTypes.DEFAULT_TYPE):
     log.error("Xatolik: %s", context.error, exc_info=context.error)
 
 
+# ======================================================================
+# MEMLAR (admin): stikerpaketni javob memlariga qo'shish
+# ======================================================================
+MEM_YORDAM = ("Stikerpaketni qo'shish:\n"
+              "/mem_stiker https://t.me/addstickers/PaketNomi\n\n"
+              "Olib tashlash:  /mem_ochir PaketNomi\n\n"
+              "Stikerlar emojisiga qarab to'g'ri yoki xato javobga tushadi. "
+              "Emoji aniq bo'lmasa ikkalasida ham chiqadi. Animatsion (.tgs) "
+              "stikerlar brauzerda o'ynamaydi, ular o'tkaziladi.")
+
+
+async def cmd_memlar(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    if not _admin(update):
+        return
+    r = await asyncio.to_thread(memlar.royxat)
+    paketlar = await asyncio.to_thread(memlar.paketlar)
+    qatorlar = [f"To'g'ri javobga: {len(r['togri'])} ta", f"Xato javobga: {len(r['xato'])} ta"]
+    if paketlar:
+        qatorlar.append("\nStikerpaketlar:")
+        qatorlar += [f"- {n} ({p['soni']} ta)" for n, p in paketlar.items()]
+    await update.message.reply_text("\n".join(qatorlar) + "\n\n" + MEM_YORDAM,
+                                    disable_web_page_preview=True)
+
+
+async def cmd_mem_stiker(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    if not _admin(update):
+        return
+    nom = memlar.paket_nomi(" ".join(context.args))
+    if not nom:
+        return await update.message.reply_text(MEM_YORDAM, disable_web_page_preview=True)
+    xabar = await update.message.reply_text("Paket yuklanmoqda...")
+    try:
+        h = await memlar.paket_yukla(context.bot, nom)
+    except Exception as e:
+        log.warning("Stikerpaket yuklanmadi (%s): %s", nom, e)
+        return await xabar.edit_text(f"Paket topilmadi yoki yuklanmadi: {nom}")
+    matn = (f"Qo'shildi: {h['sarlavha']}\n\n"
+            f"To'g'ri javobga: {h['togri']} ta\n"
+            f"Xato javobga: {h['xato']} ta\n"
+            f"Ikkalasiga (emoji aniq emas): {h['ikki']} ta")
+    if h["otkazildi"]:
+        matn += f"\nO'tkazildi: {h['otkazildi']} ta"
+    await xabar.edit_text(matn)
+
+
+async def cmd_mem_ochir(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    if not _admin(update):
+        return
+    nom = memlar.paket_nomi(" ".join(context.args))
+    if nom and await asyncio.to_thread(memlar.paket_ochir, nom):
+        await update.message.reply_text(f"Olib tashlandi: {nom}")
+    else:
+        await update.message.reply_text("Bunday paket yo'q. Ro'yxat: /memlar")
+
+
 def main():
     if not sozlama.TOKEN:
         raise SystemExit("BOT_TOKEN berilmagan (Railway → Variables).")
@@ -706,6 +766,9 @@ def main():
                                    on_import))
     app.add_handler(CommandHandler("kanallar", cmd_kanallar))
     app.add_handler(CommandHandler("kanal_qosh", cmd_kanal_qosh))
+    app.add_handler(CommandHandler("memlar", cmd_memlar))
+    app.add_handler(CommandHandler("mem_stiker", cmd_mem_stiker))
+    app.add_handler(CommandHandler("mem_ochir", cmd_mem_ochir))
     app.add_handler(CallbackQueryHandler(on_kanal_tugma, pattern=r"^(kch|kfw):"))
     app.add_handler(CallbackQueryHandler(on_xabar_tasdiq, pattern=r"^xb:"))
     app.add_handler(CallbackQueryHandler(on_reklama_tugma, pattern=r"^(rk|rx):"))
