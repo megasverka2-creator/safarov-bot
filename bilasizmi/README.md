@@ -62,7 +62,7 @@ Testni **yechish** uchun obuna so'ralmaydi.
 | `/xabar matn` | Hammaga xabar. Rasm yoki video xabarga reply qilib ham yuborish mumkin |
 | `/zaxira` | Bazaning nusxasi fayl bo'lib keladi |
 | `/import` | Eski testlarni ko'chirish |
-| `/memlar` | Javob memlari soni (qo'shish: botga stiker yoki GIF yuborish) |
+| `/memlar` | Memlarni guruh bo'yicha birma-bir ko'rish, o'chirish, boshqa guruhga o'tkazish |
 
 ## Javob memlari
 
@@ -79,7 +79,8 @@ video chiqadi (ovozsiz boshlanadi, "Ovozni yoqish" tugmasi bor).
 Adminlar memni botning o'zidan qo'shadi: botga stiker yoki GIF yuboradi, bot
 "To'g'ri javob / Xato javob / Yaxshi natija (9-10)" tugmalarini chiqaradi. Video
 bo'lsa izohiga `/mem` deb yoziladi. Shu stikerni qayta yuborsa, guruhini
-almashtirish yoki o'chirish mumkin. Fayllar `DATA_DIR/memlar/` ga (volume)
+almashtirish yoki o'chirish mumkin. `/memlar` da guruhni bosib, hamma memlarni
+(repodagilarini ham) birma-bir ko'rib, keraksizini o'chirish mumkin. Fayllar `DATA_DIR/memlar/` ga (volume)
 saqlanadi. Animatsion `.tgs` stikerlar brauzerda o'ynamaydi; video (`.webm`)
 stikerlar webm'ni o'ynata olmaydigan telefonlarda ko'rsatilmaydi, shuning
 uchun GIF yoki oddiy stiker ishonchliroq.
