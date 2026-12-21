@@ -707,13 +707,113 @@ def _mem_tugmalar(fid, hozir=None):
     return InlineKeyboardMarkup([qator[:2], qator[2:] + pastki])
 
 
+def _memlar_menyu(n):
+    return InlineKeyboardMarkup([[InlineKeyboardButton(
+        f"{memlar.TUR_NOMI[t]} ({n[t]} ta)", callback_data=f"mv:n:{t}:0")]
+        for t in memlar.TURLAR])
+
+
 async def cmd_memlar(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if not _admin(update):
         return
     n = await asyncio.to_thread(memlar.sonlar)
     await update.message.reply_text(
-        "Memlar:\n" + "\n".join(f"{memlar.TUR_NOMI[t]}: {n[t]} ta" for t in memlar.TURLAR)
-        + "\n\n" + MEM_YORDAM)
+        "Memlar. Guruhni bosing: memlar birma-bir chiqadi, keraksizini o'chirish "
+        "yoki boshqa guruhga o'tkazish mumkin.\n\n" + MEM_YORDAM,
+        reply_markup=_memlar_menyu(n))
+
+
+def _mem_korish_tugmalar(tur, i, n, key):
+    qator = [InlineKeyboardButton("<", callback_data=f"mv:n:{tur}:{(i - 1) % n}"),
+             InlineKeyboardButton(f"{i + 1} / {n}", callback_data="mv:x"),
+             InlineKeyboardButton(">", callback_data=f"mv:n:{tur}:{(i + 1) % n}")]
+    kochir = [InlineKeyboardButton("-> " + memlar.TUR_NOMI[t], callback_data=f"mv:k:{t}:{key}")
+              for t in memlar.TURLAR if t != tur]
+    return InlineKeyboardMarkup([
+        qator,
+        [InlineKeyboardButton("O'chirish", callback_data=f"mv:o:{tur}:{key}")],
+        kochir,
+        [InlineKeyboardButton("Guruhlar", callback_data="mv:m")],
+    ])
+
+
+async def _mem_korsat(bot, chat_id, tur, i, oldingi=""):
+    """Guruhdagi i-memni (stiker yoki GIF) tugmalari bilan yuboradi."""
+    els = await asyncio.to_thread(memlar.elementlar, tur)
+    nomi = memlar.TUR_NOMI[tur]
+    if not els:
+        n = await asyncio.to_thread(memlar.sonlar)
+        return await bot.send_message(chat_id, (oldingi + "\n\n" if oldingi else "")
+                                      + f"{nomi}: bu guruhda mem qolmadi.",
+                                      reply_markup=_memlar_menyu(n))
+    i %= len(els)
+    e = els[i]
+    tugmalar = _mem_korish_tugmalar(tur, i, len(els), e["key"])
+    izoh = (oldingi + "\n" if oldingi else "") + f"{nomi}: {i + 1} / {len(els)}"
+    with open(e["fayl"], "rb") as f:
+        if e["k"] == "stiker":
+            return await bot.send_sticker(chat_id, f, reply_markup=tugmalar)
+        if e["k"] == "rasm":
+            return await bot.send_photo(chat_id, f, caption=izoh, reply_markup=tugmalar)
+        return await bot.send_animation(chat_id, f, caption=izoh, reply_markup=tugmalar)
+
+
+async def on_mem_korish(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    """mv:n:<tur>:<i> — ko'rish; mv:o:<tur>:<key> — o'chirish;
+    mv:k:<yangi_tur>:<key> — boshqa guruhga o'tkazish; mv:m — guruhlar."""
+    q = update.callback_query
+    if not sozlama.admin_mi(q.from_user.id):
+        return await q.answer()
+    qism = q.data.split(":", 3)
+    amal = qism[1]
+    if amal == "x":
+        return await q.answer()
+    chat_id = q.message.chat_id
+    mem_xabari = bool(q.message.sticker or q.message.animation or q.message.photo)
+
+    async def eskisini_ochir():
+        if mem_xabari:
+            try:
+                await q.message.delete()
+            except Exception:
+                pass
+
+    if amal == "m":
+        await q.answer()
+        await eskisini_ochir()
+        n = await asyncio.to_thread(memlar.sonlar)
+        return await context.bot.send_message(chat_id, "Qaysi guruhni ko'ramiz?",
+                                              reply_markup=_memlar_menyu(n))
+    if len(qism) < 4 or qism[2] not in memlar.TURLAR:
+        return await q.answer()
+    tur, qiymat = qism[2], qism[3]
+    if amal == "n":
+        await q.answer()
+        await eskisini_ochir()
+        try:
+            i = int(qiymat)
+        except ValueError:
+            i = 0
+        return await _mem_korsat(context.bot, chat_id, tur, i)
+    if amal not in ("o", "k"):
+        return await q.answer()
+    eski_tur = await asyncio.to_thread(memlar.qayerda, qiymat)
+    if eski_tur is None:
+        await q.answer("Bu mem allaqachon yo'q.")
+        await eskisini_ochir()
+        return await _mem_korsat(context.bot, chat_id, tur if amal == "o" else memlar.TURLAR[0], 0)
+    keys = [e["key"] for e in await asyncio.to_thread(memlar.elementlar, eski_tur)]
+    i = keys.index(qiymat) if qiymat in keys else 0
+    if amal == "o":
+        await asyncio.to_thread(memlar.ochir, qiymat)
+        izoh = "O'chirildi."
+    else:
+        await asyncio.to_thread(memlar.kochir, qiymat, tur)
+        izoh = f"O'tkazildi: {memlar.TUR_NOMI[tur]}."
+    await q.answer(izoh)
+    await eskisini_ochir()
+    # o'sha guruhning keyingi memi (ro'yxat bittaga qisqardi, shuning uchun o'sha indeks)
+    await _mem_korsat(context.bot, chat_id, eski_tur, i, oldingi=izoh)
 
 
 async def on_mem_fayl(update: Update, context: ContextTypes.DEFAULT_TYPE):
@@ -791,6 +891,7 @@ def main():
     app.add_handler(CommandHandler("kanal_qosh", cmd_kanal_qosh))
     app.add_handler(CommandHandler("memlar", cmd_memlar))
     app.add_handler(CallbackQueryHandler(on_mem_tugma, pattern=r"^mm:"))
+    app.add_handler(CallbackQueryHandler(on_mem_korish, pattern=r"^mv:"))
     app.add_handler(MessageHandler(
         filters.ChatType.PRIVATE & (filters.Sticker.ALL | filters.ANIMATION
                                     | (filters.VIDEO & filters.CaptionRegex(r"^/mem"))),

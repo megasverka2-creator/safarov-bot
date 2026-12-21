@@ -65,32 +65,58 @@ def _saqla(data):
     os.replace(vaqtincha, ROYXAT)
 
 
+REPO_KALIT = "_repo"   # memlar.json ichida: repodagi memlar uchun {yol: guruh | "och"}
+
+
 def _element(yol, stiker=False):
     ken = os.path.splitext(yol)[1].lower()
     return {"u": "mem/" + yol, "v": ken in (".mp4", ".webm"),
             "w": ken == ".webm", "s": stiker}
 
 
+def elementlar(tur, data=None):
+    """Bitta guruhdagi memlar, tartib bilan (Mini App ham, admin ko'rish
+    oynasi ham shu tartibni ishlatadi). Har biri: {key, fayl, k, + _element}.
+    key: repodagisi "r:<papka>/<fayl>", admin qo'shgani — file_unique_id."""
+    if data is None:
+        data = _qolda()
+    repo = data.get(REPO_KALIT, {})
+    natija = []
+    for papka in TURLAR:
+        yol_p = os.path.join(REPO_DIR, papka)
+        if not os.path.isdir(yol_p):
+            continue
+        for nom in sorted(os.listdir(yol_p)):
+            if os.path.splitext(nom)[1].lower() not in TUR_MIME:
+                continue
+            yol = f"{papka}/{nom}"
+            if repo.get(yol, papka) != tur:     # o'chirilgan yoki boshqa guruhga o'tgan
+                continue
+            e = _element(yol)
+            e.update(key="r:" + yol, fayl=os.path.join(REPO_DIR, yol),
+                     k="gif" if e["v"] else "rasm")
+            natija.append(e)
+    for fid, m in data.items():
+        if fid == REPO_KALIT or m.get("tur") != tur:
+            continue
+        e = _element("q/" + m["f"], m.get("k") == "stiker")
+        e.update(key=fid, fayl=os.path.join(QOLDA_DIR, "q", m["f"]), k=m.get("k", "gif"))
+        natija.append(e)
+    return natija
+
+
 def royxat():
     """{"togri": [{u, v, w, s}], "xato": [...], "zor": [...]}
     u: manzil, v: video mi, w: webm mi (iPhone o'ynata olmasa mijoz
     tashlab ketadi), s: stiker mi (shaffof fonda ko'rsatiladi)."""
-    natija = {t: [] for t in TURLAR}
-    for tur in TURLAR:
-        papka = os.path.join(REPO_DIR, tur)
-        if os.path.isdir(papka):
-            for nom in sorted(os.listdir(papka)):
-                if os.path.splitext(nom)[1].lower() in TUR_MIME:
-                    natija[tur].append(_element(f"{tur}/{nom}"))
-    for m in _qolda().values():
-        if m.get("tur") in natija:
-            natija[m["tur"]].append(_element("q/" + m["f"], m.get("k") == "stiker"))
-    return natija
+    data = _qolda()
+    return {t: [{k: e[k] for k in ("u", "v", "w", "s")} for e in elementlar(t, data)]
+            for t in TURLAR}
 
 
 def sonlar():
-    r = royxat()
-    return {t: len(r[t]) for t in TURLAR}
+    data = _qolda()
+    return {t: len(elementlar(t, data)) for t in TURLAR}
 
 
 def fayl_yoli(yol):
@@ -139,8 +165,32 @@ def xabardan(msg):
 
 
 def qayerda(fid):
-    m = _qolda().get(fid)
+    """Memning hozirgi guruhi (yoki None). fid: file_unique_id yoki "r:<yol>"."""
+    data = _qolda()
+    if fid.startswith("r:"):
+        yol = fid[2:]
+        if not re.fullmatch(r"[a-z]+/[A-Za-z0-9_-]+\.[a-z0-9]+", yol) \
+                or yol.split("/")[0] not in TURLAR \
+                or not os.path.isfile(os.path.join(REPO_DIR, yol)):
+            return None
+        tur = data.get(REPO_KALIT, {}).get(yol, yol.split("/")[0])
+        return tur if tur in TURLAR else None
+    m = data.get(fid) if fid != REPO_KALIT else None
     return m["tur"] if m else None
+
+
+def kochir(fid, tur):
+    """Memni boshqa guruhga o'tkazish (repodagisi ham, qo'shilgani ham)."""
+    if tur not in TURLAR or qayerda(fid) is None:
+        return False
+    with _qulf:
+        data = _qolda()
+        if fid.startswith("r:"):
+            data.setdefault(REPO_KALIT, {})[fid[2:]] = tur
+        else:
+            data[fid]["tur"] = tur
+        _saqla(data)
+    return True
 
 
 async def qosh(bot, m, tur):
@@ -149,15 +199,11 @@ async def qosh(bot, m, tur):
         raise ValueError(tur)
     if m.get("hajm", 0) > MAKS_HAJM:
         raise ValueError("Fayl juda katta (10 MB dan oshmasin).")
-    if not re.fullmatch(r"[A-Za-z0-9_-]{1,64}", m["id"]):
+    if m["id"] == REPO_KALIT or not re.fullmatch(r"[A-Za-z0-9_-]{1,64}", m["id"]):
         raise ValueError("file_unique_id")
     if "ken" not in m:   # allaqachon saqlangan: faqat guruhini almashtirish
-        with _qulf:
-            data = _qolda()
-            if m["id"] not in data:
-                raise ValueError("Mem topilmadi, qayta yuboring.")
-            data[m["id"]]["tur"] = tur
-            _saqla(data)
+        if not kochir(m["id"], tur):
+            raise ValueError("Mem topilmadi, qayta yuboring.")
         return
     fnom = m["id"] + m["ken"]
     papka = os.path.join(QOLDA_DIR, "q")
@@ -174,6 +220,17 @@ async def qosh(bot, m, tur):
 
 
 def ochir(fid):
+    """O'chirish. Repodagi mem fayli qoladi, faqat ro'yxatdan chiqadi."""
+    if fid.startswith("r:"):
+        if qayerda(fid) is None:
+            return False
+        with _qulf:
+            data = _qolda()
+            data.setdefault(REPO_KALIT, {})[fid[2:]] = "och"
+            _saqla(data)
+        return True
+    if fid == REPO_KALIT:
+        return False
     with _qulf:
         data = _qolda()
         m = data.pop(fid, None)
