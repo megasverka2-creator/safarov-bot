@@ -1,12 +1,12 @@
 # -*- coding: utf-8 -*-
 """
 MEMLAR — test yechayotganda javobdan keyin chiqadigan kulgili qisqa
-videolar va stikerlar, hamda 10/10 topganga natija tepasidagi video.
+videolar va stikerlar, hamda yaxshi natija (9-10) olganga natija tepasidagi video.
 
 Uch guruh:
   togri — to'g'ri javobdan keyin
   xato  — xato javobdan keyin
-  zor   — hamma savolni topgan odamning natija sahifasida (tepada)
+  zor   — 9 yoki 10 topgan odamning natija sahifasida (tepada)
 
 Ikki manba:
   1) Repodagi bilasizmi/memlar/<guruh>/*.mp4 (kichik mp4).
@@ -34,7 +34,7 @@ QOLDA_DIR = os.path.join(DATA_DIR, "memlar")
 ROYXAT = os.path.join(QOLDA_DIR, "memlar.json")
 
 TURLAR = ("togri", "xato", "zor")
-TUR_NOMI = {"togri": "To'g'ri javob", "xato": "Xato javob", "zor": "10/10 natija"}
+TUR_NOMI = {"togri": "To'g'ri javob", "xato": "Xato javob", "zor": "Yaxshi natija (9-10)"}
 TUR_MIME = {".mp4": "video/mp4", ".webm": "video/webm", ".webp": "image/webp",
             ".gif": "image/gif", ".png": "image/png", ".jpg": "image/jpeg"}
 MAKS_HAJM = 10 * 1024 * 1024

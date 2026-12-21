@@ -839,15 +839,17 @@ function reytingRoyxati(royxat, jami) {
     el("span", {class: "b"}, r.ball + "/" + jami)));
 }
 function zorBlok(n) {
-  // Hamma savolni topgan odamga natija tepasida maxsus video
-  if (!n || !n.jami || n.ball !== n.jami) return null;
+  // 9 yoki 10 topgan odamga natija tepasida maxsus video
+  if (!n || !n.jami || n.ball < n.jami - 1) return null;   // 10/10 va 9/10
   const zor = MEM && MEM.zor && MEM.zor.bor.length ? MEM.zor : null;
   if (!zor) return null;
   const m = memKeyingi("zor");
   const media = memElement(m);
   media.classList.add("zor-media");
   const blok = el("div", {class: "zor-blok"}, media,
-    el("div", {class: "zor-yozuv"}, "10 dan 10! Siz uni hammadan yaxshi bilasiz"));
+    el("div", {class: "zor-yozuv"}, n.ball === n.jami
+      ? n.jami + " dan " + n.ball + "! Siz uni hammadan yaxshi bilasiz"
+      : n.jami + " dan " + n.ball + "! Bitta qoldi, zo'r natija"));
   if (m.v && !m.s) {
     const tugma = el("button", {class: "zor-ovoz", on: {click: (e) => {
       e.stopPropagation();
