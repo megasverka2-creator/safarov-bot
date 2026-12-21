@@ -27,6 +27,8 @@ ADMIN BUYRUQLARI (ADMIN_ID va QOSHIMCHA_ADMINLAR):
                       (hamma uchun ishlaydi; inline: @bot yozilsa ham chiqadi)
   /xabar matn       — hammaga xabar (yoki biror xabarga reply qilib /xabar)
   /zaxira           — bazaning nusxasi fayl bo'lib keladi
+  /memlar           — javob memlari soni. Mem qo'shish: botga stiker yoki
+                      GIF yuboring va guruhini tugma bilan tanlang
   /import           — eski botdan olingan quizzes.json'ni shu buyruq bilan
                       caption qilib yuboring
 """
@@ -52,6 +54,7 @@ import baza
 import eski
 import kanal
 import kartalar
+import memlar
 import server
 import sozlama
 
@@ -532,6 +535,7 @@ ADMIN_BUYRUQLAR = BUYRUQLAR + [
     BotCommand("oila_reklama", "Oila va qarindoshlar uchun reklama"),
     BotCommand("dost_reklama", "Do'st yoki podpischik reklamasi"),
     BotCommand("kanallar", "Majburiy kanallar"),
+    BotCommand("memlar", "Javob memlari va stikerlar"),
     BotCommand("xabar", "Hammaga xabar"),
     BotCommand("zaxira", "Baza nusxasi"),
     BotCommand("import", "Eski testlarni ko'chirish"),
@@ -684,6 +688,85 @@ async def on_xato(update, context: ContextTypes.DEFAULT_TYPE):
     log.error("Xatolik: %s", context.error, exc_info=context.error)
 
 
+# ======================================================================
+# MEMLAR (admin): botga stiker yoki GIF yuboriladi, guruhi tugma bilan
+# tanlanadi (to'g'ri javob / xato javob / 10/10 natija)
+# ======================================================================
+MEM_YORDAM = ("Mem qo'shish: botga stiker yoki GIF yuboring, keyin tugma bilan "
+              "qayerda chiqishini tanlang. Video bo'lsa, izohiga /mem deb yozing.\n\n"
+              "Xuddi shu stikerni qayta yuborsangiz, guruhini almashtirish yoki "
+              "o'chirish mumkin.")
+
+
+def _mem_tugmalar(fid, hozir=None):
+    qator = [InlineKeyboardButton(("* " if hozir == t else "") + memlar.TUR_NOMI[t],
+                                  callback_data=f"mm:{t}:{fid}")
+             for t in memlar.TURLAR]
+    pastki = [InlineKeyboardButton("O'chirish", callback_data=f"mm:och:{fid}")] if hozir \
+        else [InlineKeyboardButton("Bekor", callback_data=f"mm:yoq:{fid}")]
+    return InlineKeyboardMarkup([qator[:2], qator[2:] + pastki])
+
+
+async def cmd_memlar(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    if not _admin(update):
+        return
+    n = await asyncio.to_thread(memlar.sonlar)
+    await update.message.reply_text(
+        "Memlar:\n" + "\n".join(f"{memlar.TUR_NOMI[t]}: {n[t]} ta" for t in memlar.TURLAR)
+        + "\n\n" + MEM_YORDAM)
+
+
+async def on_mem_fayl(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    """Admin botga stiker/GIF (yoki /mem izohli video) yubordi."""
+    if not _admin(update):
+        return
+    msg = update.message
+    m = memlar.xabardan(msg)
+    if m is None:
+        return
+    if isinstance(m, str):
+        return await msg.reply_text(m)
+    context.bot_data.setdefault("mem_kutish", {})[m["id"]] = m
+    hozir = await asyncio.to_thread(memlar.qayerda, m["id"])
+    matn = (f"Bu mem hozir: {memlar.TUR_NOMI[hozir]}. Almashtirish yoki o'chirish:"
+            if hozir else "Bu mem qayerda chiqsin?")
+    await msg.reply_text(matn, reply_markup=_mem_tugmalar(m["id"], hozir))
+
+
+async def on_mem_tugma(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    """mm:<togri|xato|zor|och|yoq>:<file_unique_id>"""
+    q = update.callback_query
+    if not sozlama.admin_mi(q.from_user.id):
+        return await q.answer()
+    _, amal, fid = q.data.split(":", 2)
+    kutish = context.bot_data.setdefault("mem_kutish", {})
+    if amal == "yoq":
+        kutish.pop(fid, None)
+        await q.answer()
+        return await q.message.edit_text("Bekor qilindi.")
+    if amal == "och":
+        ok = await asyncio.to_thread(memlar.ochir, fid)
+        await q.answer()
+        return await q.message.edit_text("O'chirildi." if ok else "Bu mem allaqachon yo'q.")
+    if amal not in memlar.TURLAR:
+        return await q.answer()
+    m = kutish.get(fid)
+    if m is None:
+        if await asyncio.to_thread(memlar.qayerda, fid) is None:
+            await q.answer()
+            return await q.message.edit_text("Bot qayta ishga tushgan. Memni yana bir marta yuboring.")
+        m = {"id": fid}   # fayl allaqachon diskda: faqat guruhi almashadi
+    await q.answer("Saqlanmoqda...")
+    try:
+        await memlar.qosh(context.bot, m, amal)
+    except Exception as e:
+        log.warning("Mem saqlanmadi (%s): %s", fid, e)
+        return await q.message.edit_text(f"Saqlanmadi: {e}")
+    n = await asyncio.to_thread(memlar.sonlar)
+    await q.message.edit_text(f"Qo'shildi: {memlar.TUR_NOMI[amal]} (jami {n[amal]} ta).",
+                              reply_markup=_mem_tugmalar(fid, amal))
+
+
 def main():
     if not sozlama.TOKEN:
         raise SystemExit("BOT_TOKEN berilmagan (Railway → Variables).")
@@ -706,6 +789,12 @@ def main():
                                    on_import))
     app.add_handler(CommandHandler("kanallar", cmd_kanallar))
     app.add_handler(CommandHandler("kanal_qosh", cmd_kanal_qosh))
+    app.add_handler(CommandHandler("memlar", cmd_memlar))
+    app.add_handler(CallbackQueryHandler(on_mem_tugma, pattern=r"^mm:"))
+    app.add_handler(MessageHandler(
+        filters.ChatType.PRIVATE & (filters.Sticker.ALL | filters.ANIMATION
+                                    | (filters.VIDEO & filters.CaptionRegex(r"^/mem"))),
+        on_mem_fayl))
     app.add_handler(CallbackQueryHandler(on_kanal_tugma, pattern=r"^(kch|kfw):"))
     app.add_handler(CallbackQueryHandler(on_xabar_tasdiq, pattern=r"^xb:"))
     app.add_handler(CallbackQueryHandler(on_reklama_tugma, pattern=r"^(rk|rx):"))

@@ -116,6 +116,29 @@ p{margin:0}
 .opt.xato .harf{background:var(--no);color:#fff}
 .opt[disabled]{cursor:default}
 @keyframes silkin{20%,60%{transform:translateX(-5px)}40%,80%{transform:translateX(5px)}}
+/* --- mem (javobdan keyin) --- */
+.mem-parda{position:fixed;inset:0;z-index:25;display:flex;align-items:flex-end;justify-content:center;
+  padding:16px 24px calc(22px + env(safe-area-inset-bottom));background:rgba(10,5,20,.22);animation:fade .18s;cursor:pointer}
+.mem{width:100%;max-width:320px;border-radius:24px;overflow:hidden;background:var(--surface);box-shadow:0 18px 50px -12px rgba(0,0,0,.45);
+  animation:mem-kir .36s cubic-bezier(.2,1.3,.4,1)}
+.mem.ok{box-shadow:0 0 0 3px var(--ok),0 18px 50px -12px rgba(0,0,0,.45)}
+.mem.no{box-shadow:0 0 0 3px var(--no),0 18px 50px -12px rgba(0,0,0,.45)}
+.mem-media{display:block;width:100%;max-height:34vh;object-fit:contain;background:#000}
+.mem-media.stiker{background:transparent;padding:14px 14px 0;max-height:220px}
+.mem-yozuv{padding:12px 16px 14px;text-align:center;font-family:var(--display);font-weight:700;font-size:17px;line-height:1.25}
+.mem.ok .mem-yozuv{color:var(--ok)}.mem.no .mem-yozuv{color:var(--no)}
+.mem-chiziq{height:4px;background:var(--line)}
+.mem-chiziq i{display:block;height:100%;width:100%;transform-origin:left;background:currentColor;animation:mem-vaqt linear forwards}
+.mem.ok .mem-chiziq i{color:var(--ok)}.mem.no .mem-chiziq i{color:var(--no)}
+@keyframes mem-kir{from{transform:scale(.7) rotate(-3deg);opacity:0}}
+.zor-blok{position:relative;border-radius:24px;overflow:hidden;background:var(--surface);box-shadow:0 0 0 3px var(--gold),var(--shadow);
+  margin-bottom:18px;animation:mem-kir .4s cubic-bezier(.2,1.3,.4,1)}
+.zor-media{display:block;width:100%;max-height:34vh;object-fit:cover;background:#000}
+.zor-media.stiker{object-fit:contain;background:transparent;padding:14px 14px 0}
+.zor-yozuv{padding:12px 16px 14px;text-align:center;font-family:var(--display);font-weight:700;font-size:16px;line-height:1.25}
+.zor-ovoz{position:absolute;top:10px;right:10px;border:0;border-radius:999px;padding:7px 12px;font-weight:800;font-size:13px;
+  background:rgba(0,0,0,.55);color:#fff;cursor:pointer}
+@keyframes mem-vaqt{to{transform:scaleX(0)}}
 .amallar{display:flex;gap:8px;margin-top:14px}
 .amallar .btn{flex:1}
 .havola-btn{background:none;border:0;color:var(--accent);font-weight:800;padding:10px 0 0;cursor:pointer;font-size:14px}
@@ -631,6 +654,86 @@ async function ulashEkrani(kod) {
 }
 
 /* =====================================================================
+   MEMLAR — to'g'ri/xato javobdan keyin qisqa kulgili video yoki stiker
+   ===================================================================== */
+const MEM_YOZUV = {
+  togri: ["Topdingiz!", "Ana bu do'st!", "Qoyil, bilar ekansiz", "Fikrini o'qiyapsiz", "Zo'r, shunday davom eting",
+          "Haqiqiy do'st shunaqa bo'ladi"],
+  xato: ["Voy-voy...", "Bunisini bilmas ekansiz", "Do'stlikka kichik zarba", "Shuncha yil tanib-a?",
+         "Hmm, boshqa javob kutgandi", "Keyingisida topasiz"],
+};
+const MEM_VAQT = 2300;     // mem ekranda qancha turadi (ms); bosilsa — darhol o'tadi
+let MEM = null;            // {togri: {bor, qop, tayyor}, xato: {...}}
+function memWebm() {
+  try { return !!document.createElement("video").canPlayType('video/webm; codecs="vp9"'); } catch (e) { return false; }
+}
+function memTayyorla(r) {
+  MEM = null;
+  if (!r) return;
+  const webm = memWebm();
+  MEM = {};
+  for (const tur of ["togri", "xato", "zor"]) {
+    const bor = (r[tur] || []).filter((m) => !m.w || webm);
+    MEM[tur] = {bor, qop: [], tayyor: null, yozuvlar: []};
+    if (tur !== "zor") memOldindan(tur);
+  }
+}
+function memKeyingi(tur) {
+  // "Qop": hammasi bir martadan chiqmaguncha takrorlanmaydi
+  const m = MEM[tur];
+  if (!m.qop.length) {
+    m.qop = aralash(m.bor.slice());
+    // yangi aylana oldingi memdan boshlanib qolmasin (ketma-ket bir xil bo'lmasin)
+    if (m.qop.length > 1 && m.qop[m.qop.length - 1] === m.oxirgi) m.qop.unshift(m.qop.pop());
+  }
+  return (m.oxirgi = m.qop.pop());
+}
+function memElement(m) {
+  if (m.v) {
+    const v = el("video", {class: "mem-media" + (m.s ? " stiker" : ""), muted: true, playsInline: true, loop: true,
+                           preload: "auto", src: m.u});
+    v.setAttribute("muted", ""); v.setAttribute("playsinline", ""); v.setAttribute("webkit-playsinline", "");
+    return v;
+  }
+  return el("img", {class: "mem-media" + (m.s ? " stiker" : ""), src: m.u, alt: ""});
+}
+function memOldindan(tur) {
+  // Keyingi memni oldindan yuklab qo'yamiz — javob bosilganda darhol chiqsin
+  const m = MEM && MEM[tur];
+  if (!m || !m.bor.length) return;
+  const keyingi = memKeyingi(tur);
+  m.tayyor = {m: keyingi, n: memElement(keyingi)};
+  if (m.tayyor.n.load) try { m.tayyor.n.load(); } catch (e) {}
+}
+function memKorsat(togri) {
+  // Promise: mem yopilganda bajariladi. Mem bo'lmasa — darhol.
+  const tur = togri ? "togri" : "xato";
+  const m = MEM && MEM[tur];
+  if (!m || !m.tayyor) return Promise.resolve(false);
+  const {n} = m.tayyor;
+  m.tayyor = null;
+  if (!m.yozuvlar.length) m.yozuvlar = aralash(MEM_YOZUV[tur].slice());
+  return new Promise((tamom) => {
+    let yopildi = false;
+    const parda = el("div", {class: "mem-parda", on: {click: () => yop()}},
+      el("div", {class: "mem " + (togri ? "ok" : "no")},
+        n,
+        el("div", {class: "mem-yozuv"}, m.yozuvlar.pop()),
+        el("div", {class: "mem-chiziq"}, el("i", {style: "animation-duration:" + MEM_VAQT + "ms"}))));
+    document.body.append(parda);
+    if (n.play) { const p = n.play(); if (p && p.catch) p.catch(() => {}); }
+    const taymer = setTimeout(yop, MEM_VAQT);
+    function yop() {
+      if (yopildi) return; yopildi = true;
+      clearTimeout(taymer);
+      parda.remove();
+      memOldindan(tur);
+      tamom(true);
+    }
+  });
+}
+
+/* =====================================================================
    TEST YECHISH
    ===================================================================== */
 let T = null;   // {kod, ism, savollar, i, ball, ranglar}
@@ -645,6 +748,7 @@ async function testEkrani(kod) {
   }
   if (t.homiy) holat.homiy = t.homiy;
   if (t.egasimi) return bor("m/" + kod, true);
+  memTayyorla(t.memlar);
   if (t.natija) return natijaEkrani(t, t.natija, false);
   const boshlangan = t.urinish ? t.urinish.javoblar : 0;
   T = {kod: t.kod, ism: t.ism, savollar: t.savollar, i: boshlangan, ball: 0, ranglar: Array(boshlangan).fill("to"), havola: t.havola};
@@ -700,10 +804,14 @@ function yechish() {
     if (!j.togri) b[i].classList.add("xato");
     hap(j.togri ? "ok" : "xato");
     T.ball = j.ball; T.ranglar[k] = j.togri ? "ok" : "no";
-    setTimeout(() => {
+    const keyingi = () => {
       if (j.tugadi) { vertikalSurish(true); natijaEkrani({kod: T.kod, ism: T.ism, havola: T.havola}, j.natija, true); }
       else { T.i = k + 1; yechish(); }
-    }, j.togri ? 850 : 1250);
+    };
+    // Avval to'g'ri javob yashil bo'lib ko'rinadi, keyin mem chiqadi
+    setTimeout(() => memKorsat(j.togri).then((chiqdi) => {
+      if (chiqdi) keyingi(); else setTimeout(keyingi, j.togri ? 400 : 750);
+    }), j.togri ? 450 : 500);
   }
 }
 
@@ -730,12 +838,35 @@ function reytingRoyxati(royxat, jami) {
       el("div", {class: "chiziq"}, el("i", {style: "width:" + Math.round(100 * r.ball / jami) + "%"}))),
     el("span", {class: "b"}, r.ball + "/" + jami)));
 }
+function zorBlok(n) {
+  // Hamma savolni topgan odamga natija tepasida maxsus video
+  if (!n || !n.jami || n.ball !== n.jami) return null;
+  const zor = MEM && MEM.zor && MEM.zor.bor.length ? MEM.zor : null;
+  if (!zor) return null;
+  const m = memKeyingi("zor");
+  const media = memElement(m);
+  media.classList.add("zor-media");
+  const blok = el("div", {class: "zor-blok"}, media,
+    el("div", {class: "zor-yozuv"}, "10 dan 10! Siz uni hammadan yaxshi bilasiz"));
+  if (m.v && !m.s) {
+    const tugma = el("button", {class: "zor-ovoz", on: {click: (e) => {
+      e.stopPropagation();
+      media.muted = !media.muted; media.loop = media.muted;
+      if (!media.muted) { media.currentTime = 0; media.play().catch(() => {}); }
+      tugma.textContent = media.muted ? "Ovozni yoqish" : "Ovozni o'chirish";
+    }}}, "Ovozni yoqish");
+    blok.append(tugma);
+  }
+  if (media.play) setTimeout(() => { const p = media.play(); if (p && p.catch) p.catch(() => {}); }, 50);
+  return blok;
+}
 function natijaEkrani(t, n, yangi) {
   T = null;
   const tugmalar = [el("button", {class: "btn", on: {click: () => { holat.men = null; bor("yarat"); }}}, "O'z testimni tuzish")];
   tugmalar.push(el("button", {class: "btn ghost mt12", on: {click: () => ulash(t.kod, "natija")}}, "Natijani ulashish"));
   if (storyMumkin() && n.karta) tugmalar.push(el("button", {class: "btn ghost mt12", on: {click: () => storyga(n.karta, t.ism, n.ball, n.jami)}}, "Storyga joylash"));
   korsat(
+    zorBlok(n),
     el("p", {class: "markaz muted", style: "font-weight:700"}, ismni(t.ism) + " qanchalik bilasiz?"),
     halqa(n.ball, n.jami),
     el("div", {class: "baho markaz"}, n.baho),

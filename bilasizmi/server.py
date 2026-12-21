@@ -33,6 +33,7 @@ from telegram.error import BadRequest, Forbidden, NetworkError, TimedOut
 
 import baza
 import kartalar
+import memlar
 import sozlama
 from savollar import SAVOL_SONI, bank_json
 
@@ -356,6 +357,7 @@ async def api_test(request):
         javob["natija"] = await _natija_bloki(test, uid, True)
         return _javob(javob)
     javob["savollar"] = [{"s": sv["s"], "v": sv["v"]} for sv in test["savollar"]]
+    javob["memlar"] = memlar.royxat()
     ur = await _baza(baza.urinish_ol, test["kod"], uid)
     javob["urinish"] = ({"javoblar": len(ur["javoblar"] or []), "tugadi": ur["tugadi"]}
                         if ur else None)
@@ -659,6 +661,14 @@ async def sahifa(request):
     return web.FileResponse(INDEX, headers={"Cache-Control": "no-cache"})
 
 
+async def mem_fayl(request):
+    yol, mime = memlar.fayl_yoli(request.match_info["yol"])
+    if not yol:
+        raise web.HTTPNotFound()
+    return web.FileResponse(yol, headers={"Content-Type": mime,
+                                          "Cache-Control": "public, max-age=604800"})
+
+
 async def salomatlik(request):
     return web.Response(text="ok")
 
@@ -693,6 +703,7 @@ def ilova():
     s.router.add_get("/index.html", sahifa)
     s.router.add_get("/salomatlik", salomatlik)
     s.router.add_get("/karta/reklama.jpg", karta_reklama)
+    s.router.add_get("/mem/{yol:.+}", mem_fayl)
     s.router.add_get("/api/men", api_men)
     s.router.add_get("/api/bank", api_bank)
     s.router.add_get("/api/obuna", api_obuna)
