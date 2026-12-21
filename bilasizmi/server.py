@@ -669,6 +669,13 @@ async def mem_fayl(request):
                                           "Cache-Control": "public, max-age=604800"})
 
 
+async def mem_royxat(request):
+    """Hamma memlar ro'yxati (reklama roliklari va tekshiruv uchun). Maxfiy
+    emas: bu memlarni testni yechgan har kim ko'radi."""
+    r = await asyncio.to_thread(memlar.royxat)
+    return web.json_response(r, headers={"Cache-Control": "no-cache"})
+
+
 async def salomatlik(request):
     return web.Response(text="ok")
 
@@ -703,6 +710,7 @@ def ilova():
     s.router.add_get("/index.html", sahifa)
     s.router.add_get("/salomatlik", salomatlik)
     s.router.add_get("/karta/reklama.jpg", karta_reklama)
+    s.router.add_get("/mem/royxat.json", mem_royxat)
     s.router.add_get("/mem/{yol:.+}", mem_fayl)
     s.router.add_get("/api/men", api_men)
     s.router.add_get("/api/bank", api_bank)
