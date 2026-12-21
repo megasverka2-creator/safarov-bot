@@ -16,7 +16,7 @@ Anonim savol-javob alohida botga ko'chiriladi.
 | `kartalar.py` | Taklif va natija rasmlari (chat va Stories uchun) |
 | `eski.py` | @safarovblog_bot'dagi eski testlarni ko'chirish |
 | `index.html` | Mini App |
-| `memlar.py`, `memlar/` | Javobdan keyin va 10/10 natijada chiqadigan memlar |
+| `memlar.py`, `memlar/` | Javobdan keyin va yaxshi natijada (9-10) chiqadigan memlar |
 
 ## Railway'ga joylash
 
@@ -73,11 +73,11 @@ papkasidagi videolar ishlatiladi: ovozsiz, eni 360px gacha bo'lgan kichik mp4.
     ffmpeg -i gif.mp4 -an -vf "scale='min(360,iw)':-2,fps=24,format=yuv420p" \
       -c:v libx264 -crf 27 -movflags +faststart memlar/togri/nom.mp4
 
-Hamma savolni topgan odamning natija sahifasi tepasida `memlar/zor/` dagi
+9 yoki 10 ta topgan odamning natija sahifasi tepasida `memlar/zor/` dagi
 video chiqadi (ovozsiz boshlanadi, "Ovozni yoqish" tugmasi bor).
 
 Adminlar memni botning o'zidan qo'shadi: botga stiker yoki GIF yuboradi, bot
-"To'g'ri javob / Xato javob / 10/10 natija" tugmalarini chiqaradi. Video
+"To'g'ri javob / Xato javob / Yaxshi natija (9-10)" tugmalarini chiqaradi. Video
 bo'lsa izohiga `/mem` deb yoziladi. Shu stikerni qayta yuborsa, guruhini
 almashtirish yoki o'chirish mumkin. Fayllar `DATA_DIR/memlar/` ga (volume)
 saqlanadi. Animatsion `.tgs` stikerlar brauzerda o'ynamaydi; video (`.webm`)

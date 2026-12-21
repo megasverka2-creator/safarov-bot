@@ -690,7 +690,7 @@ async def on_xato(update, context: ContextTypes.DEFAULT_TYPE):
 
 # ======================================================================
 # MEMLAR (admin): botga stiker yoki GIF yuboriladi, guruhi tugma bilan
-# tanlanadi (to'g'ri javob / xato javob / 10/10 natija)
+# tanlanadi (to'g'ri javob / xato javob / yaxshi natija 9-10)
 # ======================================================================
 MEM_YORDAM = ("Mem qo'shish: botga stiker yoki GIF yuboring, keyin tugma bilan "
               "qayerda chiqishini tanlang. Video bo'lsa, izohiga /mem deb yozing.\n\n"
