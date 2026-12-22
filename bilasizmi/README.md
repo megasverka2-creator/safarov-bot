@@ -64,6 +64,14 @@ Testni **yechish** uchun obuna so'ralmaydi.
 | `/import` | Eski testlarni ko'chirish |
 | `/memlar` | Memlarni guruh bo'yicha birma-bir ko'rish, o'chirish, boshqa guruhga o'tkazish |
 
+## Taklif kartasi (GIF)
+
+Do'stlarga ketadigan "Muslimni qanchalik bilasiz?" kartasi harakatli
+(`gifkarta.py`): tayyor asos `rasmlar/gif_asos.mp4` ustiga ism yoziladi.
+GIF orqa fonda 1-2 soniyada yasaladi, vaqtinchalik papkada turadi (volume
+ishlatilmaydi). Tayyor bo'lmasa yoki xato chiqsa, odatdagi rasm yuboriladi.
+ffmpeg `imageio-ffmpeg` paketi bilan birga o'rnatiladi.
+
 ## Javob memlari
 
 Test yechayotgan odam javob bergach, pastda 2 soniyalik kulgili mem chiqadi
