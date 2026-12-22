@@ -9,31 +9,41 @@ Og'ir qismi (fon, stikerlar, konfetti, tugma) oldindan tayyorlangan:
 rasmlar/gif_asos.mp4. Bu yerda uning ustiga faqat ism va "qanchalik
 bilasiz?" yozuvi harakati bilan qo'yiladi — har ism uchun bir necha soniya.
 
+Zakovat ("Adabiyotni qanchalik bilasiz?") ning asoslari alohida:
+rasmlar/zakovat_*.mp4. G'ildirak aylanib, mavzuga mos belgida to'xtaydi
+(kitob, oy, nota...), keyin shohsupa chiqadi. Belgi mavzu so'zidan
+topiladi (_BELGILAR), topilmasa "?" (zakovat_soroq.mp4). Savollar soni
+turlicha bo'lgani uchun tepadagi yozuv ham shu yerda chiziladi.
+
 GIF orqa fonda, navbat bilan (bir vaqtda bitta) yasaladi va vaqtinchalik
 papkada turadi: volume'dagi baza joyini egallamaydi. Tayyor bo'lmasa yoki
 xato chiqsa, chaqiruvchi odatdagi rasm-kartani ishlatadi.
 """
 
 import asyncio
+import functools
 import hashlib
 import logging
 import math
 import os
+import re
 import subprocess
 import tempfile
 import threading
 
 from PIL import Image, ImageDraw
 from telegram import InlineQueryResultMpeg4Gif
+from telegram.error import BadRequest
 
 import kartalar
-from kartalar import QALIN, _shrift, toza_ism
+from kartalar import ORTA, QALIN, _shrift, toza_ism
 
 log = logging.getLogger(__name__)
 
 ASOS = os.path.join(kartalar.RASMLAR, "gif_asos.mp4")
 KESH = os.path.join(tempfile.gettempdir(), "bilasizmi_gif")
 VERSIYA = "1"            # dizayn o'zgarsa oshiring: eski kesh ishlatilmaydi
+VERSIYA_ZAKOVAT = "1"
 SAVOL_SONI = 10          # asos videoda "10 TA SAVOL" deb yozilgan
 OLCHAM = 640
 FPS, KADRLAR, DAVOMIYLIK = 25, 160, 7
@@ -43,9 +53,30 @@ VAQT_CHEGARASI = 60
 
 # Matn joyi 1080 lik dizayn koordinatalarida
 _X0, _Y0, _X1, _Y1 = 60, 210, 1068, 885
+_Y0_ZAKOVAT = 90         # zakovatda tepadagi "ZAKOVAT · N TA SAVOL" ham kiradi
 _CHAP = 96
 _KREM = (255, 236, 220)
 _OQ = (255, 255, 255)
+
+# Zakovat mavzusidagi so'z boshi -> belgi. Birinchi mos kelgani olinadi:
+# "islom tarixi" oy bo'lsin, ustun emas.
+_BELGILAR = [
+    ("oy", "islom din quron qur'on hadis siyrat siyra payg'ambar sahoba namoz "
+           "ramazon fiqh aqida ислом дин қуръон ҳадис сийрат пайғамбар"),
+    ("kitob", "adabiyot kitob she'r shoir yozuvchi roman hikoya navoiy "
+              "адабиёт китоб шеър шоир ёзувчи"),
+    ("nota", "musiqa qo'shiq ashula xonanda maqom rep мусиқа қўшиқ хонанда"),
+    ("kino", "kino film serial multfilm aktyor anime кино фильм сериал"),
+    ("top", "futbol sport olimpiada barselona real chempion футбол спорт"),
+    ("globus", "geografiya jug'rofiya davlat dunyo poytaxt sayohat mamlakat "
+               "география жуғрофия давлат дунё пойтахт"),
+    ("harf", "ingliz rus arab turk koreys til tili grammatika alifbo so'z "
+             "инглиз рус араб тил тили грамматика"),
+    ("ustun", "tarix temur jadid arxeologiya me'mor san'at falsafa "
+              "тарих темур жадид санъат фалсафа"),
+]
+# qisqa so'zlar faqat to'liq mos kelsa: "til" bor, "tilla" yo'q
+_BELGI_QISQA = 4
 
 _navbat = {}             # kalit -> asyncio.Task
 _qulf = None
@@ -94,6 +125,29 @@ def _joylash(ism):
     return [(matn, s, 672, _OQ), (oxiri, 84, 784, _KREM)]
 
 
+def _zakovatmi(test):
+    return test.get("tur") == "zakovat"
+
+
+def _belgi_nomi(mavzu):
+    """Mavzuga mos belgi: "Islom tarixi" -> oy. Topilmasa — soroq."""
+    toza = re.sub("[ʻʼ‘’`´]", "'", str(mavzu or "").lower())
+    sozlar = re.findall(r"[\w']+", toza)
+    for belgi, kalitlar in _BELGILAR:
+        for k in kalitlar.split():
+            if any(s == k or (len(k) > _BELGI_QISQA and s.startswith(k))
+                   for s in sozlar):
+                return belgi
+    return "soroq"
+
+
+def _asos(test):
+    if _zakovatmi(test):
+        return os.path.join(kartalar.RASMLAR,
+                            f"zakovat_{_belgi_nomi(test['ism'])}.mp4")
+    return ASOS
+
+
 def _ulush(t, boshi, davom):
     return max(0.0, min(1.0, (t - boshi) / davom))
 
@@ -102,11 +156,12 @@ class _Matn:
     """Har harfni alohida chizadi: sakrash to'lqini va "?" silkinishi uchun.
     2x kattalikda chizib kichraytiramiz — harakat silliq chiqadi."""
 
-    def __init__(self, ism):
+    def __init__(self, ism, yorliq=None):
         k = self.k = OLCHAM / 1080
-        self.joy = (round(_X0 * k) // 2 * 2, round(_Y0 * k) // 2 * 2)
+        y0 = _Y0_ZAKOVAT if yorliq else _Y0
+        self.joy = (round(_X0 * k) // 2 * 2, round(y0 * k) // 2 * 2)
         self.olcham = (round((_X1 - _X0) * k) // 2 * 2,
-                       round((_Y1 - _Y0) * k) // 2 * 2)
+                       round((_Y1 - y0) * k) // 2 * 2)
         self.m = 2 * k
         self.harflar = []
         n = 0
@@ -123,6 +178,22 @@ class _Matn:
         # uzun ismda ham to'lqin sikl tugamasdan bitsin
         self.qadam = min(0.028, 1.1 / max(n, 1))
         self.jim = None
+        self.asos = self._yorliq(yorliq) if yorliq else None
+
+    def _yorliq(self, matn):
+        """Tepadagi yarim shaffof yozuv — zakovat_karta dagi bilan bir xil."""
+        m, sh = self.m, _shrift(ORTA, round(30 * self.m))
+        r = Image.new("RGBA", (self.olcham[0] * 2, self.olcham[1] * 2),
+                      (255, 255, 255, 0))
+        yozuv = r.copy()
+        x, y = _CHAP * m - self.joy[0] * 2, 110 * m - self.joy[1] * 2
+        en, boy = sh.getlength(matn) + 56 * m, 58 * m
+        ImageDraw.Draw(r).rounded_rectangle(
+            [x, y, x + en, y + boy], radius=boy / 2, fill=(255, 255, 255, 46))
+        ImageDraw.Draw(yozuv).text((x + en / 2, y + boy / 2), matn, font=sh,
+                                   fill=_OQ + (255,), anchor="mm")
+        r.alpha_composite(yozuv)
+        return r
 
     @staticmethod
     def _belgi(ch, sh, rang):
@@ -139,7 +210,8 @@ class _Matn:
         if not harakat and self.jim is not None:
             return self.jim
         w, h = self.olcham
-        r = Image.new("RGBA", (w * 2, h * 2), (255, 255, 255, 0))
+        r = (self.asos.copy() if self.asos else
+             Image.new("RGBA", (w * 2, h * 2), (255, 255, 255, 0)))
         for belgi, x, y, s, n, soroq in self.harflar:
             p = _ulush(t, 4.6 + n * self.qadam, .46)
             y -= math.sin(math.pi * p) * s * .2
@@ -181,13 +253,17 @@ def _ffmpeg():
     return imageio_ffmpeg.get_ffmpeg_exe()
 
 
-def yasa(ism, chiqish):
+def yasa(test, chiqish):
     """GIF (MP4) ni yasab, chiqish fayliga yozadi. Xato bo'lsa — istisno."""
-    matn = _Matn(ism)
+    if _zakovatmi(test):
+        matn = _Matn(toza_ism(test["ism"], "Zakovat"),
+                     f"ZAKOVAT · {len(test['savollar'])} TA SAVOL")
+    else:
+        matn = _Matn(test["ism"])
     w, h = matn.olcham
     vaqtincha = chiqish + ".tmp.mp4"
     jarayon = subprocess.Popen(
-        [_ffmpeg(), "-v", "error", "-y", "-i", ASOS,
+        [_ffmpeg(), "-v", "error", "-y", "-i", _asos(test),
          "-f", "rawvideo", "-pix_fmt", "rgba", "-s", f"{w}x{h}",
          "-r", str(FPS), "-i", "-",
          "-filter_complex",
@@ -228,8 +304,11 @@ def _tozala():
 # ======================================================================
 # NAVBAT va KESH
 # ======================================================================
-def kalit(ism):
-    return hashlib.sha256(f"{VERSIYA}|{toza_ism(ism)}".encode()).hexdigest()[:20]
+def kalit(test):
+    asos = f"{VERSIYA}|{toza_ism(test['ism'])}"
+    if _zakovatmi(test):
+        asos = f"z{VERSIYA_ZAKOVAT}|{len(test['savollar'])}|{test['ism']}"
+    return hashlib.sha256(asos.encode()).hexdigest()[:20]
 
 
 def _yol(k):
@@ -238,9 +317,9 @@ def _yol(k):
 
 def tayyor(test):
     """Tayyor GIF faylining yo'li yoki None."""
-    if not _dost(test):
+    if not _mos(test):
         return None
-    yol = _yol(kalit(test["ism"]))
+    yol = _yol(kalit(test))
     try:
         os.utime(yol)        # yaqinda ishlatildi: keshda uzoqroq qolsin
         return yol
@@ -248,14 +327,14 @@ def tayyor(test):
         return None
 
 
-async def _ishla(k, ism):
+async def _ishla(k, test):
     global _qulf
     if _qulf is None:
         _qulf = asyncio.Lock()
     try:
         async with _qulf:
             os.makedirs(KESH, exist_ok=True)
-            await asyncio.to_thread(yasa, ism, _yol(k))
+            await asyncio.to_thread(yasa, test, _yol(k))
             await asyncio.to_thread(_tozala)
     except Exception as e:
         log.warning("GIF yasalmadi: %s", e)
@@ -263,20 +342,21 @@ async def _ishla(k, ism):
         _navbat.pop(k, None)
 
 
-def _dost(test):
-    """Asos videodagi yozuvlar faqat 10 savollik do'stlik testiga mos."""
-    return test.get("tur", "dost") == "dost" and len(test["savollar"]) == SAVOL_SONI
+def _mos(test):
+    """Do'stlik asosidagi yozuvlar faqat 10 savollik testga mos.
+    Zakovatda savollar soni yozuv bilan birga chiziladi."""
+    return _zakovatmi(test) or len(test["savollar"]) == SAVOL_SONI
 
 
 def tayyorla(test):
     """GIF ni orqa fonda yasashni boshlaydi (kerak bo'lsa). Qaytadi: Task."""
-    if not _dost(test) or tayyor(test):
+    if not _mos(test) or tayyor(test):
         return None
-    k = kalit(test["ism"])
+    k = kalit(test)
     if k not in _navbat:
         if len(_navbat) >= MAKS_NAVBAT:
             return None
-        _navbat[k] = asyncio.create_task(_ishla(k, test["ism"]))
+        _navbat[k] = asyncio.create_task(_ishla(k, test))
     return _navbat[k]
 
 
@@ -291,7 +371,7 @@ async def kut(test, soniya):
 def manzil(test):
     """Inline xabarlar uchun nisbiy manzil. v — dizayn/ism o'zgarsa Telegram
     eski nusxasini ishlatmasin."""
-    return f"karta/t/{test['kod']}.mp4?v={kalit(test['ism'])}"
+    return f"karta/t/{test['kod']}.mp4?v={kalit(test)}"
 
 
 def inline_natija(id_, test, gif_url, rasm_url, **kw):
@@ -301,27 +381,45 @@ def inline_natija(id_, test, gif_url, rasm_url, **kw):
         mpeg4_height=OLCHAM, mpeg4_duration=DAVOMIYLIK, **kw)
 
 
-async def yubor(xabar, test, **kw):
-    """Xabarga javoban GIF yuboradi. Bo'lmasa False — rasm yuborilsin."""
+async def _jonat(usul, test, **kw):
+    """usul — reply_animation yoki send_animation. Qaytadi: Message yoki
+    None (GIF hali tayyor emas). Telegram xatosi — istisno."""
     yol = tayyor(test)
     if not yol:
         tayyorla(test)
-        return False
-    k = kalit(test["ism"])
-    olchamlar = dict(width=OLCHAM, height=OLCHAM, duration=DAVOMIYLIK)
+        return None
+    k = kalit(test)
+    kw.update(width=OLCHAM, height=OLCHAM, duration=DAVOMIYLIK)
+    if k in _file_id:
+        try:
+            return await usul(animation=_file_id[k], **kw)
+        except BadRequest:
+            _file_id.pop(k, None)      # eskirgan bo'lsa, fayldan yuboramiz
+    with open(yol, "rb") as f:
+        xabar = await usul(animation=f.read(), filename="bilasizmi.mp4", **kw)
+    if xabar.animation:
+        if len(_file_id) > 2000:
+            _file_id.clear()
+        _file_id[k] = xabar.animation.file_id
+    return xabar
+
+
+async def yubor(xabar, test, **kw):
+    """Xabarga javoban GIF yuboradi. Bo'lmasa False — rasm yuborilsin."""
     try:
-        if k in _file_id:
-            await xabar.reply_animation(_file_id[k], **olchamlar, **kw)
-            return True
-        with open(yol, "rb") as f:
-            javob = await xabar.reply_animation(
-                f.read(), filename="bilasizmi.mp4", **olchamlar, **kw)
-        if javob.animation:
-            if len(_file_id) > 2000:
-                _file_id.clear()
-            _file_id[k] = javob.animation.file_id
-        return True
+        return await _jonat(xabar.reply_animation, test, **kw) is not None
     except Exception as e:
-        _file_id.pop(k, None)
         log.warning("GIF yuborilmadi, rasm yuboriladi: %s", e)
         return False
+
+
+async def joyla(bot, chat_id, test, **kw):
+    """Kanalga GIF joylaydi. Qaytadi: Message yoki None — rasm joylansin.
+    Tarmoq xatosida None emas, istisno: post allaqachon chiqqan bo'lishi
+    mumkin, rasm ham ketsa kanalda ikkita post bo'lib qoladi."""
+    await kut(test, 8)
+    try:
+        return await _jonat(functools.partial(bot.send_animation, chat_id), test, **kw)
+    except BadRequest as e:
+        log.warning("GIF kanalga joylanmadi, rasm joylanadi: %s", e)
+        return None

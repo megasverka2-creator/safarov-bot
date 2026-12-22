@@ -187,6 +187,9 @@ textarea.kiritish{resize:none;min-height:76px}
 .yopiq summary::-webkit-details-marker{display:none}
 .yopiq summary::after{content:"⌄";font-size:20px;color:var(--ink-2);transition:transform .2s}
 .yopiq[open] summary::after{transform:rotate(180deg)}
+.jonli-karta{position:relative}
+.jonli-karta video{position:absolute;inset:0;height:100%;opacity:0;pointer-events:none}
+.jonli-karta video.yurdi{opacity:1}
 .oldindan{width:100%;border-radius:20px;display:block;box-shadow:var(--shadow);aspect-ratio:1/1;object-fit:cover;background:var(--surface-2)}
 .avatar{width:92px;height:92px;border-radius:30px;margin:6px auto 0;background:var(--grad);display:grid;place-items:center;
   color:#fff;font-family:var(--display);font-weight:800;font-size:40px;box-shadow:0 16px 30px -14px rgba(180,48,143,.7)}
@@ -374,6 +377,16 @@ async function nusxala(matn) {
   i.remove();
 }
 function storyMumkin() { return !!(tg && tg.shareToStory && versiya("7.8")); }
+/* Harakatli karta. Tayyor bo'lguncha yoki ochilmasa ostidagi rasm ko'rinadi. */
+function zakovatKartasi(t, sinf) {
+  const v = el("video", {class: "oldindan", src: t.karta.replace(/\.jpg$/, ".mp4"),
+    autoplay: "", loop: "", playsinline: "", "aria-hidden": "true"});
+  v.muted = true;
+  v.addEventListener("playing", () => v.classList.add("yurdi"), {once: true});
+  return el("div", {class: "jonli-karta " + sinf},
+    el("img", {class: "oldindan", src: t.karta, alt: bd(t.ism) + ": zakovat"}), v);
+}
+
 function storyga(karta, ism, ball, jami) {
   try {
     tg.shareToStory(location.origin + "/" + karta + "?s=1",
@@ -777,7 +790,7 @@ async function testEkrani(kod) {
   const boshla = el("button", {class: "btn mt16", on: {click: () => { hap("medium"); yechish(); }}},
     boshlangan ? "Davom etish (" + boshlangan + "/" + t.soni + ") →" : "Boshlash");
   if (T.zakovat) return korsat(
-    el("img", {class: "oldindan", src: t.karta, alt: bd(t.ism) + ": zakovat"}),
+    zakovatKartasi(t, ""),
     el("div", {class: "card mt16"},
       el("p", {class: "muted"}, t.soni + " ta savol, har biriga bitta javob. Natijangiz umumiy reytingga kiradi.")),
     boshla);
@@ -1109,7 +1122,7 @@ function zakovatTayyor(t) {
     el("div", {class: "markaz"},
       el("h2", {style: "font-size:26px"}, "Zakovat tayyor!"),
       el("p", {class: "muted mt8"}, "Endi uni kanalingizga joylang.")),
-    el("img", {class: "oldindan mt16", src: t.karta, alt: bd(t.ism) + ": zakovat"}),
+    zakovatKartasi(t, "mt16"),
     ...zUlashTugmalari(t),
     el("button", {class: "btn ghost kichik mt12", on: {click: () => bor("m/" + t.kod)}}, "Reyting"));
 }

@@ -86,6 +86,11 @@ GIF orqa fonda 1-2 soniyada yasaladi, vaqtinchalik papkada turadi (volume
 ishlatilmaydi). Tayyor bo'lmasa yoki xato chiqsa, odatdagi rasm yuboriladi.
 ffmpeg `imageio-ffmpeg` paketi bilan birga o'rnatiladi.
 
+Zakovat kartasi ham harakatli: g'ildirak aylanib, mavzuga mos belgida
+to'xtaydi (kitob, oy, nota, ustun, to'p, globus, kino, harf). Belgi mavzu
+so'zidan topiladi (`gifkarta.py`, `_BELGILAR`), topilmasa "?" chiqadi.
+Asoslari: `rasmlar/zakovat_*.mp4`.
+
 ## Javob memlari
 
 Test yechayotgan odam javob bergach, pastda 2 soniyalik kulgili mem chiqadi

@@ -160,9 +160,11 @@ async def _zakovat_taklifi(update, test):
         yozuv = "Boshlash"
         izoh = (f"{zakovat.sarlavha(test)}\n\n{len(test['savollar'])} ta savol, "
                 "har biriga bitta javob. Natijangiz reytingga kiradi.")
+    tugmalar = _klaviatura([_ilova_tugma(yozuv, f"#t/{kod}")])
+    if await gifkarta.yubor(update.message, test, caption=izoh, reply_markup=tugmalar):
+        return
     rasm = await asyncio.to_thread(server.taklif_rasmi, test)
-    await update.message.reply_photo(
-        rasm, caption=izoh, reply_markup=_klaviatura([_ilova_tugma(yozuv, f"#t/{kod}")]))
+    await update.message.reply_photo(rasm, caption=izoh, reply_markup=tugmalar)
 
 
 async def _test_taklifi(update, kod):

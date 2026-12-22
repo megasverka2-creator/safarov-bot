@@ -25,6 +25,7 @@ from telegram import Chat, InlineKeyboardButton, InlineKeyboardMarkup, WebAppInf
 from telegram.error import BadRequest, Forbidden
 
 import baza
+import gifkarta
 import kanal
 import kartalar
 import sozlama
@@ -92,12 +93,14 @@ async def joyla(bot, kod, uid, ref):
         raise baza.Xato("topilmadi", "Zakovat topilmadi.")
     chat = await _tekshir(bot, ref, uid)
     await _baza(baza.zkanal_yoz, uid, chat.id, chat.username, chat.title)
-    rasm = await asyncio.to_thread(kartalar.zakovat_karta, test["ism"],
-                                   sozlama.BOT_NOMI, len(test["savollar"]))
     _, _, soni = await _baza(baza.reyting, kod, 1)
+    yozuv = dict(caption=matn(test), reply_markup=tugma(test, soni))
     try:
-        post = await bot.send_photo(chat.id, rasm, caption=matn(test),
-                                    reply_markup=tugma(test, soni))
+        post = await gifkarta.joyla(bot, chat.id, test, **yozuv)
+        if post is None:
+            rasm = await asyncio.to_thread(kartalar.zakovat_karta, test["ism"],
+                                           sozlama.BOT_NOMI, len(test["savollar"]))
+            post = await bot.send_photo(chat.id, rasm, **yozuv)
     except (BadRequest, Forbidden) as e:
         log.warning("Zakovat %s kanalga joylanmadi (%s): %s", kod, chat.id, e)
         raise baza.Xato("joylanmadi", "Kanalga joylab bo'lmadi. Botning "

@@ -510,6 +510,8 @@ async def api_ulash(request):
     elif zakovat.zakovatmi(test):
         matn = zakovat.matn(test)
         rasm = f"karta/t/{kod}.jpg"
+        if await gifkarta.kut(test, 6):
+            gif = gifkarta.manzil(test)
         tugmalar = zakovat.tugma(test).inline_keyboard
     else:
         matn = (f"{ism}ni qanchalik bilasiz?\n"
