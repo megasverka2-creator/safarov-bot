@@ -20,10 +20,11 @@ import baza
 log = logging.getLogger("bilasizmi")
 
 BAND_MATNI = "Oldingi tarqatma hali tugamagan. To'xtatish: /toxtat"
-ORALIQ = 0.05            # ~20 ta xabar/soniya
+ORALIQ = 0.05            # soniyasiga 20 ta xabar (Telegram chegarasi ~30)
+PARALLEL = 10            # Telegram javobini kutmasdan shuncha xabar birga ketadi
 HOLAT_ORALIGI = 15       # har necha soniyada holat xabari yangilanadi
 
-_ish = {"vazifa": None, "toxta": False}
+_ish = {"vazifa": None, "toxta": False, "pauza": 0}
 
 
 class ManbaYoq(Exception):
@@ -47,7 +48,7 @@ def toxtash_kerak():
 
 
 def ishga_tushir(koro):
-    _ish["toxta"] = False
+    _ish["toxta"], _ish["pauza"] = False, 0
     _ish["vazifa"] = asyncio.create_task(koro)
 
 
@@ -88,10 +89,16 @@ async def davom(bot, xabar, tid):
     ishga_tushir(_yubor(bot, xabar, tid))
 
 
+async def _pauza():
+    while (qoldi := _ish["pauza"] - time.monotonic()) > 0:
+        await asyncio.sleep(qoldi)
+
+
 async def _bittaga(bot, uid, t, tugma):
     """Qaytadi: xabar raqami, 0 — yetmadi, None — tarmoq xatosi (yozilmaydi,
     "Davom ettirish"da yana urinib ko'riladi)."""
-    for _ in range(3):
+    urinish = 0
+    while urinish < 3:
         try:
             if t["msg_id"]:
                 m = await bot.copy_message(uid, t["from_chat"], t["msg_id"],
@@ -100,8 +107,9 @@ async def _bittaga(bot, uid, t, tugma):
                 m = await bot.send_message(uid, t["matn"], reply_markup=tugma,
                                            disable_web_page_preview=True)
             return m.message_id
-        except RetryAfter as e:
-            await asyncio.sleep(kutish_vaqti(e))
+        except RetryAfter as e:         # hamma birga kutadi
+            _ish["pauza"] = max(_ish["pauza"], time.monotonic() + kutish_vaqti(e))
+            await _pauza()
         except Forbidden:
             await asyncio.to_thread(baza.bloklagan, uid)
             return 0
@@ -115,6 +123,7 @@ async def _bittaga(bot, uid, t, tugma):
             return 0
         except NetworkError as e:
             log.warning("Tarqatma (%s), qayta urinish: %s", uid, e)
+            urinish += 1
             await asyncio.sleep(2)
         except Exception as e:
             log.warning("Tarqatma (%s): %s", uid, e)
@@ -128,22 +137,39 @@ async def _yubor(bot, xabar, tid):
              if t["tugma"] else None)
     royxat = await asyncio.to_thread(baza.tarqatma_qolgan, tid)
     await tahrirla(xabar, f"{len(royxat)} kishiga yuborilmoqda...", toxtat_tugmasi())
-    oxirgi, sabab = time.monotonic(), ""
-    for i, uid in enumerate(royxat):
-        if toxtash_kerak():
-            sabab = "To'xtatildi."
-            break
+    oxirgi, sabab, tashlangan = time.monotonic(), "", 0
+    navbat, ishlar = asyncio.Semaphore(PARALLEL), set()
+
+    async def bitta(uid):
+        nonlocal sabab, tashlangan
         try:
             raqam = await _bittaga(bot, uid, t, tugma)
+            if raqam is None:
+                tashlangan += 1
+            else:
+                await asyncio.to_thread(baza.tarqatma_yetdi, tid, uid, raqam)
         except ManbaYoq:
             sabab = "Tarqatilayotgan xabar o'chirilgan, yuborish to'xtadi."
+        finally:
+            navbat.release()
+
+    for i, uid in enumerate(royxat):
+        await navbat.acquire()
+        await _pauza()
+        if toxtash_kerak():
+            sabab = sabab or "To'xtatildi."
+        if sabab:
             break
-        if raqam is not None:
-            await asyncio.to_thread(baza.tarqatma_yetdi, tid, uid, raqam)
+        ish = asyncio.create_task(bitta(uid))
+        ishlar.add(ish)
+        ish.add_done_callback(ishlar.discard)
         if time.monotonic() - oxirgi > HOLAT_ORALIGI:
             oxirgi = time.monotonic()
             await tahrirla(xabar, f"Yuborilmoqda: {i + 1} / {len(royxat)}", toxtat_tugmasi())
         await asyncio.sleep(ORALIQ)
+    await asyncio.gather(*ishlar, return_exceptions=True)
+    if tashlangan and not sabab:
+        sabab = f"Tarmoq xatosi sabab {tashlangan} kishiga yuborilmadi."
     yetdi, yetmadi = await asyncio.to_thread(baza.tarqatma_hisobi, tid)
     qolgan = len(await asyncio.to_thread(baza.tarqatma_qolgan, tid))
     await asyncio.to_thread(baza.tarqatma_holati, tid, "toxtadi" if sabab else "tugadi")
