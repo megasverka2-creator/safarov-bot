@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Meni qanchalik bilasiz?</title>
+<title>Bilasizmi?</title>
 <script src="https://telegram.org/js/telegram-web-app.js"></script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -384,6 +384,11 @@ function storyga(karta, ism, ball, jami) {
 /* =====================================================================
    BOSH SAHIFA
    ===================================================================== */
+// Botning bo'limlari: yangi bo'lim shu yerga qo'shiladi
+const BOLIMLAR = [
+  {nom: "Do'stlik testi", izoh: "Yaqinlaringiz sizni qanchalik biladi? 10 ta savolga javob bering va ularga yuboring.", tugma: "Test tuzish", yol: "yarat"},
+  {nom: "Zakovat", izoh: "Kanalingiz uchun viktorina: mavzuni tanlang, savollarni yozing, obunachilar qatnashsin.", tugma: "Zakovat tuzish", yol: "zakovat"},
+];
 async function boshEkrani(royxatga) {
   if (!holat.men) {
     yuklanish();
@@ -400,22 +405,20 @@ async function boshEkrani(royxatga) {
   const testlar = m.testlar || [];
   const ichi = korsat(
     el("div", {class: "hero"}, pufaklar,
-      el("div", {class: "nishon"}, "10 ta savol · 1 daqiqa"),
-      el("h1", null, "Meni qanchalik", el("br"), "bilasiz?"),
-      el("p", null, "Savollarga o'zingiz javob bering — do'stlaringiz topishga harakat qiladi. Kim sizni eng yaxshi biladi?")),
-    el("button", {class: "btn mt16", on: {click: () => { hap(); bor("yarat"); }}}, "Test tuzish"),
-    el("button", {class: "element mt12", on: {click: () => { hap(); bor("zakovat"); }}},
-      el("div", {class: "belgi-doira"}, "Z"),
-      el("div", {class: "ichi"}, el("b", null, "Zakovat"), el("small", null, "Kanalingiz uchun viktorina o'tkazing")),
-      el("span", {class: "chevron"}, "›")),
+      el("h1", null, "Bilasizmi?"),
+      el("p", null, "Savollarni siz tuzasiz, boshqalar javob beradi. Kim ko'proq biladi, reyting ko'rsatadi.")),
+    ...BOLIMLAR.map((b) => el("div", {class: "card mt16"},
+      el("div", {class: "sarlavha", style: "margin-bottom:6px"}, b.nom),
+      el("p", {class: "muted"}, b.izoh),
+      el("button", {class: "btn mt12", on: {click: () => { hap(); bor(b.yol); }}}, b.tugma))),
     testlar.length ? el("div", {class: "mt24", id: "testlarim"},
       el("div", {class: "sarlavha"}, "Mening testlarim"),
       testlar.map(testElementi)) : null,
     el("div", {class: "card mt24"},
       el("div", {class: "sarlavha"}, "Qanday ishlaydi?"),
-      [["Savollarga javob bering", "10 ta savol: tayyoridan tanlang yoki o'zingiz yozing"],
-       ["Do'stlarga yuboring", "Bitta tugma bilan istalgan chatga"],
-       ["Reytingni kuzating", "Kim yechsa — darhol sizga xabar keladi"]]
+      [["Bo'limni tanlang", "Savollarni tayyorlang: bir necha daqiqa kifoya"],
+       ["Yuboring", "Do'stlaringizga, guruhga yoki kanalingizga"],
+       ["Reytingni kuzating", "Kim yechsa, natijasi darhol qo'shiladi"]]
         .map(([b, s], i) => el("div", {class: "qadam"}, el("div", {class: "raqam"}, i + 1), el("div", null, el("b", null, b), el("span", null, s))))),
     homiy());
   if (royxatga && testlar.length) setTimeout(() => { const t = $("#testlarim"); t && t.scrollIntoView({behavior: "smooth"}); }, 120);

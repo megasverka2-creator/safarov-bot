@@ -104,10 +104,11 @@ async def _baza(fn, *a):
 
 XUSH = (
     "Salom, {ism}!\n\n"
-    "Do'stlaringiz sizni qanchalik yaxshi biladi? Keling, sinab ko'ramiz:\n\n"
-    "1. 10 ta savolga o'zingiz javob berasiz\n"
-    "2. Testni do'stlaringizga yuborasiz\n"
-    "3. Kim sizni eng yaxshi bilishini ko'rasiz"
+    "Bu yerda savollarni siz tuzasiz, boshqalar javob beradi, kim ko'proq "
+    "bilishini reyting ko'rsatadi.\n\n"
+    "Do'stlik testi: yaqinlaringiz sizni qanchalik bilishini sinab ko'ring.\n"
+    "Zakovat: kanalingizda istalgan mavzuda viktorina o'tkazing.\n\n"
+    "Bo'limni tanlang:"
 )
 
 
@@ -135,8 +136,8 @@ async def cmd_start(update: Update, context: ContextTypes.DEFAULT_TYPE):
     await update.message.reply_text(
         XUSH.format(ism=sozlama.ism_b(_ism(user))),
         reply_markup=_klaviatura(
-            [_ilova_tugma("Test tuzish", "#yarat")],
-            [_ilova_tugma("Zakovat o'tkazish", "#zakovat")],
+            [_ilova_tugma("Do'stlik testi", "#yarat")],
+            [_ilova_tugma("Zakovat", "#zakovat")],
             [_ilova_tugma("Mening testlarim", "#mening")]))
 
 
@@ -227,12 +228,16 @@ async def cmd_mening(update: Update, context: ContextTypes.DEFAULT_TYPE):
 async def cmd_yordam(update: Update, context: ContextTypes.DEFAULT_TYPE):
     await update.message.reply_text(
         "Qanday ishlaydi?\n\n"
-        "• «Test tuzish» ni bosing va 10 ta savolga o'zingiz haqingizda "
-        "javob bering. Savolni almashtirish yoki o'zingiz yozish mumkin.\n"
-        "• Tayyor testni do'stlaringizga yuboring.\n"
-        "• Har kim bitta testni bir marta yechadi. Kim yechsa, sizga xabar "
-        "keladi va reyting yangilanadi.",
-        reply_markup=_klaviatura([_ilova_tugma("Test tuzish", "#yarat")]))
+        "Do'stlik testi\n"
+        "• 10 ta savolga o'zingiz haqingizda javob bering. Savolni "
+        "almashtirish yoki o'zingiz yozish mumkin.\n"
+        "• Tayyor testni do'stlaringizga yuboring. Kim yechsa, sizga xabar keladi.\n\n"
+        "Zakovat\n"
+        "• Mavzuni tanlang va savollarni o'zingiz yozing (kamida 5 ta).\n"
+        "• Zakovatni kanalingizga joylang yoki istalgan chatga yuboring.\n\n"
+        "Har kim bir marta yechadi, reyting o'zi yangilanadi.",
+        reply_markup=_klaviatura([_ilova_tugma("Do'stlik testi", "#yarat")],
+                                 [_ilova_tugma("Zakovat", "#zakovat")]))
 
 
 # ======================================================================

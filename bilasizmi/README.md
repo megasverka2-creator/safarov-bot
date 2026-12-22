@@ -1,6 +1,6 @@
 # «Meni qanchalik bilasiz?» — alohida bot
 
-Bu faqat test boti: o'z testingizni tuzasiz, do'stlaringiz uni yechadi, kim
+Botning asosiy bo'limi do'stlik testi: o'z testingizni tuzasiz, do'stlaringiz uni yechadi, kim
 sizni eng yaxshi bilishini reytingda ko'rasiz. Hammasi Mini App ichida bo'ladi.
 Anonim savol-javob alohida botga ko'chiriladi.
 
