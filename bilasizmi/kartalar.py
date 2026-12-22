@@ -4,6 +4,7 @@ KARTALAR — ulashiladigan rasmlar (Pillow)
 ========================================
   taklif_karta(ism)            1080x1080 — "Muslimni qanchalik bilasiz?"
                                (test havolasi bilan birga do'stlarga ketadi)
+  zakovat_karta(mavzu)         1080x1080 — kanalga joylanadigan zakovat rasmi
   reklama_karta()              1080x1080 — kanallarga joylash uchun reklama
   admin_reklama_karta()        1080x1080 — kanal adminlariga qaratilgan reklama
   juftlar_karta()              1080x1080 — juftlar uchun reklama (rasmlar/juftlar.webp)
@@ -165,6 +166,30 @@ def taklif_karta(ism, bot_nomi="", savol_soni=10):
     y = _matn_blok(d, ["qanchalik", "bilasiz?"], sh2, chap, y + 6, (255, 236, 220))
 
     d.text((chap, h - 210), "Testni yeching va bilib oling",
+           font=_shrift(ORTA, 38), fill=OQ_XIRA)
+    if bot_nomi:
+        _tabletka(d, chap, h - 140, f"@{bot_nomi}", _shrift(QALIN, 34),
+                  fon=(255, 255, 255, 235), rang=RANG_1)
+    return _jpeg(rasm)
+
+
+def zakovat_karta(mavzu, bot_nomi="", savol_soni=10):
+    """Kanalga joylanadigan zakovat rasmi (1080x1080)."""
+    w = h = 1080
+    mavzu = toza_ism(mavzu, "Zakovat")
+    rasm = _fon((w, h))
+    d = ImageDraw.Draw(rasm, "RGBA")
+    chap = 96
+    eni = w - chap * 2
+
+    _tabletka(d, chap, 110, f"ZAKOVAT · {savol_soni} TA SAVOL", _shrift(ORTA, 30))
+
+    sh, qatorlar = _sigdir(f"{mavzu}ni", QALIN, 140, 64, eni, 2)
+    y = _matn_blok(d, qatorlar, sh, chap, 300, OQ)
+    _matn_blok(d, ["qanchalik", "bilasiz?"], _shrift(QALIN, 104), chap, y + 6,
+               (255, 236, 220))
+
+    d.text((chap, h - 210), "Qatnashing, reytingda o'rin oling",
            font=_shrift(ORTA, 38), fill=OQ_XIRA)
     if bot_nomi:
         _tabletka(d, chap, h - 140, f"@{bot_nomi}", _shrift(QALIN, 34),
@@ -358,7 +383,7 @@ def _halqa(d, markaz, radius, qalinlik, ulush):
 
 
 def natija_karta(ism, kim, ball, jami=10, yorliq="", orin=None,
-                 bot_nomi="", story=False):
+                 bot_nomi="", story=False, chaqiriq="Siz-chi? O'z testingizni tuzing"):
     """Natija rasmi: "Men Muslimni 8/10 bilaman"."""
     w, h = (1080, 1920) if story else (1080, 1350)
     ism, kim = toza_ism(ism), toza_ism(kim, "Men")
@@ -396,7 +421,7 @@ def natija_karta(ism, kim, ball, jami=10, yorliq="", orin=None,
 
     pastki = h - (300 if story else 190)
     sh = _shrift(ORTA, 40)
-    matn = "Siz-chi? O'z testingizni tuzing"
+    matn = chaqiriq
     d.text(((w - sh.getlength(matn)) / 2, pastki), matn, font=sh, fill=OQ_XIRA)
     if bot_nomi:
         sh = _shrift(QALIN, 36)

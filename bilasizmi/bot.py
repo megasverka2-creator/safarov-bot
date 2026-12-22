@@ -12,6 +12,7 @@ TUZILISH
   baza.py      — SQLite; javoblar faqat serverda tekshiriladi
   savollar.py  — savollar banki
   kartalar.py  — ulashiladigan rasmlar
+  zakovat.py   — kanal adminlari uchun viktorina: kanalga joylash, reyting
   gifkarta.py  — taklif kartasining GIF varianti
   eski.py      — @safarovblog_bot'dagi eski testlarni ko'chirish
 
@@ -49,6 +50,7 @@ from telegram import (BotCommand, BotCommandScopeChat, BotCommandScopeDefault,
                       InlineQueryResultPhoto, MenuButtonWebApp, Update,
                       WebAppInfo)
 from telegram.ext import (Application, BaseUpdateProcessor, CallbackQueryHandler,
+                          ChatMemberHandler,
                           CommandHandler,
                           ContextTypes, InlineQueryHandler, MessageHandler,
                           filters)
@@ -63,6 +65,7 @@ import server
 import sozlama
 import tarqatma
 import tugma_qosh
+import zakovat
 
 logging.basicConfig(format="%(asctime)s %(levelname)s %(name)s: %(message)s",
                     level=logging.INFO)
@@ -126,11 +129,39 @@ async def cmd_start(update: Update, context: ContextTypes.DEFAULT_TYPE):
             "Boshlash uchun pastdagi tugmani bosing.",
             reply_markup=_klaviatura([_ilova_tugma("Test tuzishni boshlash", "#yarat")]))
         return
+    if arg == "zakovat":
+        await cmd_zakovat(update, context)
+        return
     await update.message.reply_text(
         XUSH.format(ism=sozlama.ism_b(_ism(user))),
         reply_markup=_klaviatura(
             [_ilova_tugma("Test tuzish", "#yarat")],
+            [_ilova_tugma("Zakovat o'tkazish", "#zakovat")],
             [_ilova_tugma("Mening testlarim", "#mening")]))
+
+
+async def cmd_zakovat(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    await update.message.reply_text(
+        "Zakovat: kanalingiz uchun viktorina.\n\n"
+        "1. Mavzuni tanlaysiz va savollarni o'zingiz yozasiz (kamida 5 ta)\n"
+        "2. Zakovatni kanalingizga joylaysiz\n"
+        "3. Obunachilar qatnashadi, reyting jonli yangilanadi",
+        reply_markup=_klaviatura([_ilova_tugma("Zakovat tuzish", "#zakovat")]))
+
+
+async def _zakovat_taklifi(update, test):
+    """Kanaldagi "Qatnashish" tugmasidan kelgan odam."""
+    kod = test["kod"]
+    ur = await _baza(baza.urinish_ol, kod, update.effective_user.id)
+    if ur and ur["tugadi"]:
+        yozuv, izoh = "Natija va reyting", "Siz bu zakovatda qatnashgansiz."
+    else:
+        yozuv = "Boshlash"
+        izoh = (f"{zakovat.sarlavha(test)}\n\n{len(test['savollar'])} ta savol, "
+                "har biriga bitta javob. Natijangiz reytingga kiradi.")
+    rasm = await asyncio.to_thread(server.taklif_rasmi, test)
+    await update.message.reply_photo(
+        rasm, caption=izoh, reply_markup=_klaviatura([_ilova_tugma(yozuv, f"#t/{kod}")]))
 
 
 async def _test_taklifi(update, kod):
@@ -148,6 +179,8 @@ async def _test_taklifi(update, kod):
             reply_markup=_klaviatura(
                 [_ilova_tugma("Natijalar", f"#m/{kod}")]))
         return
+    if zakovat.zakovatmi(test):
+        return await _zakovat_taklifi(update, test)
     ur = await _baza(baza.urinish_ol, kod, user.id)
     if ur and ur["tugadi"]:
         tugma = _ilova_tugma("Natijamni ko'rish", f"#t/{kod}")
@@ -182,7 +215,7 @@ async def cmd_mening(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if not testlar:
         matn = "Hali test yaratmagansiz. Boshlaymizmi?"
     else:
-        qatorlar = [f"• {t['kod']} — {t['oynadi']} kishi yechdi"
+        qatorlar = [f"• {'Zakovat: ' + sozlama.ism_b(t['ism']) if t['tur'] == 'zakovat' else t['kod']} — {t['oynadi']} kishi yechdi"
                     + (f", o'rtacha {t['ortacha']}" if t["ortacha"] is not None else "")
                     for t in testlar[:10]]
         matn = "Testlaringiz:\n\n" + "\n".join(qatorlar)
@@ -236,6 +269,9 @@ async def on_inline(update: Update, context: ContextTypes.DEFAULT_TYPE):
                 [InlineKeyboardButton("Testni yechish", url=sozlama.test_havolasi(kod))],
                 [InlineKeyboardButton("O'z testimni tuzish",
                                       url=f"https://t.me/{sozlama.BOT_NOMI}?start=yarat")]]))
+        if zakovat.zakovatmi(test):
+            umumiy = dict(title=zakovat.sarlavha(test), caption=zakovat.matn(test),
+                          reply_markup=zakovat.tugma(test))
         # birinchi test uchun GIF'ni ozgina kutamiz, qolganlari tayyor bo'lsa
         if await gifkarta.kut(test, 4 if kod == kodlar[0] else 0.01):
             natijalar.append(gifkarta.inline_natija(
@@ -364,6 +400,9 @@ async def cmd_stats(update: Update, context: ContextTypes.DEFAULT_TYPE):
         f"Yangi: 24 soatda +{s['yechilgan_24s']}, 7 kunda +{s['yechilgan_7k']}\n"
         f"Kamida bitta test yechgan odamlar: {s['yechgan_odam']}\n"
         f"O'rtacha ball: {ortacha}\n\n"
+        "Zakovat\n"
+        f"Tuzilgan: {s['zakovat']}, 24 soatda +{s['zakovat_24s']}\n"
+        f"Qatnashishlar: {s['zakovat_yechilgan']}\n\n"
         f"Eski botdan ko'chirilgan {s['eski_test']} test va {s['eski_natija']} natija "
         "bu raqamlarga kirmagan.",
         reply_markup=_reklama_paneli())
@@ -559,6 +598,7 @@ class FoydalanuvchiNavbati(BaseUpdateProcessor):
 
 BUYRUQLAR = [
     BotCommand("start", "Bosh sahifa"),
+    BotCommand("zakovat", "Kanal uchun zakovat"),
     BotCommand("mening", "Mening testlarim"),
     BotCommand("yordam", "Qanday ishlaydi?"),
 ]
@@ -912,6 +952,8 @@ def main():
            .post_init(post_init).post_shutdown(server.toxtat).build())
     app.add_handler(CommandHandler("start", cmd_start))
     app.add_handler(CommandHandler("mening", cmd_mening))
+    app.add_handler(CommandHandler("zakovat", cmd_zakovat))
+    app.add_handler(ChatMemberHandler(zakovat.on_azolik, ChatMemberHandler.MY_CHAT_MEMBER))
     app.add_handler(CommandHandler("yordam", cmd_yordam))
     app.add_handler(CommandHandler("stats", cmd_stats))
     app.add_handler(CommandHandler("reklama", cmd_reklama))

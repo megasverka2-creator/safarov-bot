@@ -33,9 +33,11 @@ from telegram.error import BadRequest, Forbidden, NetworkError, TimedOut
 
 import baza
 import gifkarta
+import kanal
 import kartalar
 import memlar
 import sozlama
+import zakovat
 from savollar import SAVOL_SONI, bank_json
 
 log = logging.getLogger(__name__)
@@ -109,6 +111,7 @@ CHEGARALAR = {          # tur: (necha, soniya)
     "yarat": (8, 60),
     "javob": (60, 60),
     "ulash": (20, 60),
+    "joyla": (6, 60),
 }
 
 
@@ -163,7 +166,7 @@ async def _natija_bloki(test, uid, egasimi):
         return None
     blok.update({
         "ball": ur["ball"], "orin": orin,
-        "baho": baza.baho(ur["ball"], len(test["savollar"])),
+        "baho": baza.baho(ur["ball"], len(test["savollar"]), test["tur"]),
         "karta": f"karta/n/{test['kod']}/{uid}/{_karta_imzo(test['kod'], uid)}.jpg",
     })
     # To'g'ri javoblar natija sahifasida ko'rsatilmaydi: yechgan odam ularni
@@ -330,8 +333,12 @@ async def api_yarat(request):
     if not await obuna_bormi(uid, yangila=True):
         return _xato("Test tuzish uchun avval kanallarga obuna bo'ling.", 403, "obuna")
     try:
-        kod = await _baza(baza.test_yarat, uid, data.get("ism") or _ism(user),
-                          data.get("savollar"))
+        if data.get("tur") == "zakovat":
+            kod = await _baza(baza.test_yarat, uid, data.get("ism"),
+                              data.get("savollar"), tur="zakovat")
+        else:
+            kod = await _baza(baza.test_yarat, uid, data.get("ism") or _ism(user),
+                              data.get("savollar"))
     except baza.Xato as e:
         return _xato(e.matn, 400, e.kod)
     log.info("Yangi test %s (egasi %s)", kod, uid)
@@ -352,7 +359,7 @@ async def api_test(request):
         return _xato("Bu test topilmadi yoki o'chirilgan.", 404, "topilmadi")
     egasimi = test["egasi"] == uid
     javob = {
-        "kod": test["kod"], "ism": test["ism"], "egasimi": egasimi,
+        "kod": test["kod"], "ism": test["ism"], "tur": test["tur"], "egasimi": egasimi,
         "soni": len(test["savollar"]),
         "havola": sozlama.test_havolasi(test["kod"]),
         "karta": f"karta/t/{test['kod']}.jpg",
@@ -392,9 +399,46 @@ async def api_javob(request):
     if natija["tugadi"]:
         test = await _baza(baza.test_ol, kod)
         natija["natija"] = await _natija_bloki(test, uid, False)
-        asyncio.create_task(_egasiga_xabar(test, user, natija["natija"]))
+        if zakovat.zakovatmi(test):
+            zakovat.yangilash(_app.bot if _app else None, kod)
+        if not zakovat.zakovatmi(test) \
+                or natija["natija"]["oynadi"] in zakovat.XABAR_SONLARI:
+            asyncio.create_task(_egasiga_xabar(test, user, natija["natija"]))
         asyncio.create_task(chaqiriq_yubor(_app.bot if _app else None, uid))
     return _javob(natija)
+
+
+async def api_zkanallar(request):
+    user = _kim(request)
+    if not user:
+        return _xato("Imzo tekshiruvidan o'tmadi", 401, "imzo")
+    return _javob({"kanallar": await _baza(baza.zkanallar, int(user["id"])),
+                   "ulash": zakovat.ulash_havolasi()})
+
+
+async def api_zjoyla(request):
+    """Zakovatni kanalga joylash: {kod, kanal: chat_id yoki "@kanal"}"""
+    user = _kim(request)
+    if not user:
+        return _xato("Imzo tekshiruvidan o'tmadi", 401, "imzo")
+    uid = int(user["id"])
+    if not _chegara_ok(uid, "joyla"):
+        return _sekin()
+    try:
+        data = await request.json()
+        kod = str(data.get("kod", ""))[:16].upper()
+        ref = kanal.ref_ajrat(str(data.get("kanal", "")))
+    except Exception:
+        return _xato("So'rov noto'g'ri")
+    if ref is None:
+        return _xato("Kanalni @kanal ko'rinishida yozing.", 400, "kanal")
+    if _app is None:
+        return _xato("Bot hali tayyor emas.", 503, "server")
+    try:
+        havola = await zakovat.joyla(_app.bot, kod, uid, ref)
+    except baza.Xato as e:
+        return _xato(e.matn, 400, e.kod)
+    return _javob({"havola": havola})
 
 
 async def api_natija(request):
@@ -454,10 +498,19 @@ async def api_ulash(request):
         jami = len(test["savollar"])
         matn = (f"Men {ism}ni {ur['ball']}/{jami} bilar ekanman!\n"
                 f"Siz-chi? Sinab ko'ring:")
+        if zakovat.zakovatmi(test):
+            matn = (f"{zakovat.sarlavha(test)}\n\nMening natijam: {ur['ball']}/{jami}. "
+                    "Siz-chi? Qatnashib ko'ring!")
         rasm = f"karta/n/{kod}/{uid}/{_karta_imzo(kod, uid)}.jpg"
         tugmalar = [[InlineKeyboardButton(f"{ism}ni bilasizmi?", url=havola)],
                     [InlineKeyboardButton("O'z testimni tuzish",
                                           url=f"https://t.me/{sozlama.BOT_NOMI}?start=yarat")]]
+        if zakovat.zakovatmi(test):
+            tugmalar = zakovat.tugma(test).inline_keyboard
+    elif zakovat.zakovatmi(test):
+        matn = zakovat.matn(test)
+        rasm = f"karta/t/{kod}.jpg"
+        tugmalar = zakovat.tugma(test).inline_keyboard
     else:
         matn = (f"{ism}ni qanchalik bilasiz?\n"
                 f"{len(test['savollar'])} ta savol — sinab ko'ring!\n\n"
@@ -507,6 +560,9 @@ async def _egasiga_xabar(test, user, blok):
     orin = f" — reytingda {blok['orin']}-o'rin" if blok.get("orin") else ""
     matn = (f"{sozlama.ism_b(_ism(user))} sizni {blok['ball']}/{blok['jami']} bildi{orin}!\n"
             f"Testingizni jami {blok['oynadi']} kishi yechdi.")
+    if zakovat.zakovatmi(test):
+        matn = (f"{zakovat.sarlavha(test)}\n\n"
+                f"Qatnashganlar soni: {blok['oynadi']}. Reytingni ko'rishingiz mumkin.")
     try:
         await _app.bot.send_message(test["egasi"], matn, reply_markup=tugma)
     except Forbidden:
@@ -621,6 +677,11 @@ async def karta_reklama(request):
     return _rasm_javobi(baytlar)
 
 
+def taklif_rasmi(test):
+    yasovchi = kartalar.zakovat_karta if zakovat.zakovatmi(test) else kartalar.taklif_karta
+    return yasovchi(test["ism"], sozlama.BOT_NOMI, len(test["savollar"]))
+
+
 async def karta_taklif(request):
     kod = request.match_info["kod"].upper()[:16]
     test = await _baza(baza.test_ol, kod)
@@ -628,8 +689,7 @@ async def karta_taklif(request):
         raise web.HTTPNotFound()
     baytlar = await asyncio.to_thread(
         _keshdan, ("t", kod, test["ism"]),
-        lambda: kartalar.taklif_karta(test["ism"], sozlama.BOT_NOMI,
-                                      len(test["savollar"])))
+        lambda: taklif_rasmi(test))
     return _rasm_javobi(baytlar)
 
 
@@ -659,11 +719,13 @@ async def karta_natija(request):
     _, orin, _ = await _baza(baza.reyting, kod, 1, uid)
     ism_q = await _baza(baza.urinuvchi_ismi, kod, uid)
     jami = len(test["savollar"])
+    qoshimcha = ({"chaqiriq": "Siz-chi? Qatnashib ko'ring"}
+                 if zakovat.zakovatmi(test) else {})
     baytlar = await asyncio.to_thread(
         _keshdan, ("n", kod, uid, ur["ball"], orin, story),
         lambda: kartalar.natija_karta(test["ism"], ism_q, ur["ball"], jami,
-                                      baza.baho_karta(ur["ball"], jami), orin,
-                                      sozlama.BOT_NOMI, story=story))
+                                      baza.baho_karta(ur["ball"], jami, test["tur"]), orin,
+                                      sozlama.BOT_NOMI, story=story, **qoshimcha))
     return _rasm_javobi(baytlar)
 
 
@@ -746,6 +808,8 @@ def ilova():
     s.router.add_get("/api/natija/{kod}", api_natija)
     s.router.add_post("/api/ochir", api_ochir)
     s.router.add_post("/api/ulash", api_ulash)
+    s.router.add_get("/api/zakovat/kanallar", api_zkanallar)
+    s.router.add_post("/api/zakovat/joyla", api_zjoyla)
     s.router.add_get("/karta/t/{kod}.jpg", karta_taklif)
     s.router.add_get("/karta/t/{kod}.mp4", karta_gif)
     s.router.add_get("/karta/n/{kod}/{uid}/{imzo}.jpg", karta_natija)

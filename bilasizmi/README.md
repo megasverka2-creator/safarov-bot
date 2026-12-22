@@ -14,6 +14,7 @@ Anonim savol-javob alohida botga ko'chiriladi.
 | `baza.py` | SQLite. To'g'ri javoblar faqat serverda tekshiriladi |
 | `savollar.py` | 50 ta savoldan iborat bank |
 | `kartalar.py` | Taklif va natija rasmlari (chat va Stories uchun) |
+| `zakovat.py` | Zakovat: kanal adminlari uchun viktorina, kanalga joylash |
 | `eski.py` | @safarovblog_bot'dagi eski testlarni ko'chirish |
 | `index.html` | Mini App |
 | `memlar.py`, `memlar/` | Javobdan keyin va yaxshi natijada (9-10) chiqadigan memlar |
@@ -51,6 +52,17 @@ Kanallarni Railway'da emas, botning o'zida boshqarasiz:
 3. `/kanallar` — ro'yxat va o'chirish tugmalari.
 
 Testni **yechish** uchun obuna so'ralmaydi.
+
+## Zakovat (kanal adminlari uchun viktorina)
+
+Har kim tuza oladi: `/zakovat`, `/start zakovat` yoki Mini App bosh sahifasi.
+Mavzu tanlanadi, 5 tadan 30 tagacha savol yoziladi (2-4 variant), keyin
+zakovat kanalga joylanadi. Buning uchun bot o'sha kanalda admin bo'lib,
+«Xabar joylash» huquqiga ega bo'lishi, joylayotgan odam ham admin bo'lishi
+kerak. Post tugmasidagi qatnashchilar soni 15 soniyada bir yangilanadi,
+reyting sahifasi ochiq turganda 8 soniyada bir. Har kim bir marta yechadi;
+teng ballda oldinroq tugatgan yuqorida turadi. Tuzuvchiga har qatnashchi
+emas, faqat 1, 10, 50, 100... -qatnashchi haqida xabar boradi.
 
 ## Admin buyruqlari
 

@@ -238,7 +238,7 @@ def _yol(k):
 
 def tayyor(test):
     """Tayyor GIF faylining yo'li yoki None."""
-    if len(test["savollar"]) != SAVOL_SONI:
+    if not _dost(test):
         return None
     yol = _yol(kalit(test["ism"]))
     try:
@@ -263,9 +263,14 @@ async def _ishla(k, ism):
         _navbat.pop(k, None)
 
 
+def _dost(test):
+    """Asos videodagi yozuvlar faqat 10 savollik do'stlik testiga mos."""
+    return test.get("tur", "dost") == "dost" and len(test["savollar"]) == SAVOL_SONI
+
+
 def tayyorla(test):
     """GIF ni orqa fonda yasashni boshlaydi (kerak bo'lsa). Qaytadi: Task."""
-    if len(test["savollar"]) != SAVOL_SONI or tayyor(test):
+    if not _dost(test) or tayyor(test):
         return None
     k = kalit(test["ism"])
     if k not in _navbat:
