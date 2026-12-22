@@ -124,6 +124,23 @@ def init():
             uid INTEGER NOT NULL,
             PRIMARY KEY (kod, uid)
         );
+        -- TARQATMALAR: kimga yetgani saqlanadi, uzilsa qolganidan davom etadi
+        CREATE TABLE IF NOT EXISTS tarqatmalar (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            admin_chat INTEGER NOT NULL,
+            from_chat INTEGER,          -- NULL: oddiy matn
+            msg_id INTEGER,
+            matn TEXT,
+            tugma TEXT,                 -- InlineKeyboardMarkup JSON'i
+            holat TEXT NOT NULL,        -- ketyapti | toxtadi | tugadi
+            boshlandi INTEGER
+        );
+        CREATE TABLE IF NOT EXISTS tarqatma_yetgan (
+            tid INTEGER NOT NULL,
+            uid INTEGER NOT NULL,
+            msg_id INTEGER NOT NULL,    -- 0: yetmadi
+            PRIMARY KEY (tid, uid)
+        ) WITHOUT ROWID;
         """)
         c.commit()
 
@@ -172,6 +189,63 @@ def tarqatma_royxati():
     with closing(ulan()) as c:
         return [r[0] for r in c.execute(
             "SELECT uid FROM foydalanuvchilar WHERE bloklagan=0 ORDER BY uid")]
+
+
+def tarqatma_yarat(admin_chat, from_chat, msg_id, matn, tugma, holat="ketyapti"):
+    with closing(ulan()) as c:
+        tid = c.execute(
+            "INSERT INTO tarqatmalar (admin_chat, from_chat, msg_id, matn, tugma, "
+            "holat, boshlandi) VALUES (?,?,?,?,?,?,?)",
+            (admin_chat, from_chat, msg_id, matn, tugma, holat, _hozir())).lastrowid
+        c.commit()
+        return tid
+
+
+def tarqatma_ol(tid):
+    with closing(ulan()) as c:
+        c.row_factory = sqlite3.Row
+        r = c.execute("SELECT * FROM tarqatmalar WHERE id=?", (tid,)).fetchone()
+        return dict(r) if r else None
+
+
+def tarqatma_holati(tid, holat):
+    with closing(ulan()) as c:
+        c.execute("UPDATE tarqatmalar SET holat=? WHERE id=?", (holat, tid))
+        c.commit()
+
+
+def tarqatma_yetdi(tid, uid, msg_id):
+    """msg_id=0 — yetmadi (qayta urinilmaydi)."""
+    with closing(ulan()) as c:
+        c.execute("INSERT OR REPLACE INTO tarqatma_yetgan VALUES (?,?,?)",
+                  (tid, uid, msg_id))
+        c.commit()
+
+
+def tarqatma_qolgan(tid):
+    with closing(ulan()) as c:
+        return [r[0] for r in c.execute(
+            "SELECT uid FROM foydalanuvchilar f WHERE bloklagan=0 AND NOT EXISTS "
+            "(SELECT 1 FROM tarqatma_yetgan y WHERE y.tid=? AND y.uid=f.uid) "
+            "ORDER BY uid", (tid,))]
+
+
+def tarqatma_hisobi(tid):
+    """(yetdi, yetmadi)"""
+    with closing(ulan()) as c:
+        return c.execute(
+            "SELECT COALESCE(SUM(msg_id>0),0), COALESCE(SUM(msg_id=0),0) "
+            "FROM tarqatma_yetgan WHERE tid=?", (tid,)).fetchone()
+
+
+def tarqatma_uzilganlar():
+    """Bot o'chganda ketayotgan bo'lganlari: 'toxtadi' qilib qaytaradi."""
+    with closing(ulan()) as c:
+        idlar = [r[0] for r in c.execute(
+            "SELECT id FROM tarqatmalar WHERE holat='ketyapti'")]
+        c.execute("UPDATE tarqatmalar SET holat='toxtadi' WHERE holat='ketyapti'")
+        c.commit()
+        return idlar
 
 
 # ======================================================================

@@ -27,6 +27,9 @@ ADMIN BUYRUQLARI (ADMIN_ID va QOSHIMCHA_ADMINLAR):
   /dost_reklama     — "do'stingizmi yoki podpischik?" reklama kartochkasi
                       (hamma uchun ishlaydi; inline: @bot yozilsa ham chiqadi)
   /xabar matn       — hammaga xabar (yoki biror xabarga reply qilib /xabar)
+  /toxtat           — ketayotgan tarqatmani to'xtatish (keyin davom ettirsa bo'ladi)
+  /tugma_qosh       — eski, tugmasiz ketgan tarqatmaga "Test tuzish" qo'shish
+                      (o'sha xabarga reply qilib)
   /zaxira           — bazaning nusxasi fayl bo'lib keladi
   /memlar           — javob memlari soni. Mem qo'shish: botga stiker yoki
                       GIF yuboring va guruhini tugma bilan tanlang
@@ -45,7 +48,6 @@ from telegram import (BotCommand, BotCommandScopeChat, BotCommandScopeDefault,
                       InlineKeyboardButton, InlineKeyboardMarkup,
                       InlineQueryResultPhoto, MenuButtonWebApp, Update,
                       WebAppInfo)
-from telegram.error import Forbidden, RetryAfter
 from telegram.ext import (Application, BaseUpdateProcessor, CallbackQueryHandler,
                           CommandHandler,
                           ContextTypes, InlineQueryHandler, MessageHandler,
@@ -59,6 +61,8 @@ import kartalar
 import memlar
 import server
 import sozlama
+import tarqatma
+import tugma_qosh
 
 logging.basicConfig(format="%(asctime)s %(levelname)s %(name)s: %(message)s",
                     level=logging.INFO)
@@ -248,6 +252,9 @@ async def on_inline(update: Update, context: ContextTypes.DEFAULT_TYPE):
 # ======================================================================
 # ADMIN
 # ======================================================================
+_kutish = {}    # "xabar": tasdiq kutayotgan tarqatma
+
+
 # Reklama kartochkalari: (rasm yasovchi, matn) — buyruq va tugmalar uchun
 def _reklamalar():
     return {
@@ -322,13 +329,12 @@ async def on_reklama_tugma(update: Update, context: ContextTypes.DEFAULT_TYPE):
         msg_id = int(qiymat)
     except ValueError:
         return
-    vazifa = _tarqatma["vazifa"]
-    if vazifa and not vazifa.done():
-        await q.message.reply_text("Oldingi tarqatma hali tugamagan.")
+    if tarqatma.band():
+        await q.message.reply_text(tarqatma.BAND_MATNI)
         return
     royxat = await _baza(baza.tarqatma_royxati)
-    _tarqatma["kutish"] = {"matn": "", "from_chat": q.message.chat_id,
-                           "msg_id": msg_id, "tugma": server.reklama_tugmasi()}
+    _kutish["xabar"] = {"matn": "", "from_chat": q.message.chat_id,
+                        "msg_id": msg_id, "tugma": server.reklama_tugmasi()}
     await q.edit_message_text(
         f"Kartochka {len(royxat)} kishiga yuboriladi (botni bloklaganlar "
         "hisobga olinmagan). «Test tuzish» tugmasi ham birga ketadi.\n\nYuboraymi?",
@@ -363,17 +369,13 @@ async def cmd_stats(update: Update, context: ContextTypes.DEFAULT_TYPE):
         reply_markup=_reklama_paneli())
 
 
-_tarqatma = {"vazifa": None}
-
-
 async def cmd_xabar(update: Update, context: ContextTypes.DEFAULT_TYPE):
     """Hammaga xabar. Matn bilan: /xabar Salom!  Yoki istalgan xabarga
     (rasm, video ham) reply qilib: /xabar"""
     if not _admin(update):
         return
-    vazifa = _tarqatma["vazifa"]
-    if vazifa and not vazifa.done():
-        await update.message.reply_text("Oldingi tarqatma hali tugamagan.")
+    if tarqatma.band():
+        await update.message.reply_text(tarqatma.BAND_MATNI)
         return
     reply = update.message.reply_to_message
     matn = (update.message.text or "").partition(" ")[2].strip()
@@ -382,20 +384,27 @@ async def cmd_xabar(update: Update, context: ContextTypes.DEFAULT_TYPE):
             "Shunday yozing:  /xabar matn\n"
             "Yoki rasm/video xabarga reply qilib /xabar yozing.")
         return
+    kutish = {"matn": matn, "from_chat": None, "msg_id": None, "tugma": None}
+    tugmalar = [[InlineKeyboardButton("Ha, yuborish", callback_data="xb:ha")]]
+    boshi = "Bu xabar"
+    if reply:
+        # tugmasiz xabarga (masalan, qo'lda yuborilgan video) "Test tuzish"
+        # qo'shiladi; odamlarga boradigan ko'rinishi avval adminga chiqadi
+        kutish.update(from_chat=reply.chat_id, msg_id=reply.message_id,
+                      tugma=reply.reply_markup or server.reklama_tugmasi())
+        await context.bot.copy_message(update.effective_chat.id, reply.chat_id,
+                                       reply.message_id, reply_markup=kutish["tugma"])
+        boshi = "Odamlarga aynan yuqoridagidek ko'rinadi. Xabar"
+        if not reply.reply_markup:
+            tugmalar.append([InlineKeyboardButton("Tugmasiz yuborish",
+                                                  callback_data="xb:tugmasiz")])
+    tugmalar.append([InlineKeyboardButton("Bekor qilish", callback_data="xb:yoq")])
     royxat = await _baza(baza.tarqatma_royxati)
-    _tarqatma["kutish"] = {
-        "matn": matn,
-        "from_chat": reply.chat_id if reply else None,
-        "msg_id": reply.message_id if reply else None,
-        # tugmasiz xabarga (masalan, qo'lda yuborilgan video) "Test tuzish" qo'shiladi
-        "tugma": (reply.reply_markup or server.reklama_tugmasi()) if reply else None,
-    }
+    _kutish["xabar"] = kutish
     await update.message.reply_text(
-        f"Bu xabar {len(royxat)} kishiga yuboriladi (botni bloklaganlar "
-        "hisobga olinmagan). Tugmalari ham birga ketadi.\n\nYuboraymi?",
-        reply_markup=InlineKeyboardMarkup([[
-            InlineKeyboardButton("Ha, yuborish", callback_data="xb:ha"),
-            InlineKeyboardButton("Bekor qilish", callback_data="xb:yoq")]]))
+        f"{boshi} {len(royxat)} kishiga yuboriladi (botni bloklaganlar "
+        "hisobga olinmagan).\n\nYuboraymi?",
+        reply_markup=InlineKeyboardMarkup(tugmalar))
 
 
 async def on_xabar_tasdiq(update: Update, context: ContextTypes.DEFAULT_TYPE):
@@ -403,51 +412,62 @@ async def on_xabar_tasdiq(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if not sozlama.admin_mi(q.from_user.id):
         return await q.answer()
     await q.answer()
-    kutish = _tarqatma.pop("kutish", None)
-    if q.data != "xb:ha" or not kutish:
-        await q.edit_message_text("Tarqatma bekor qilindi." if q.data != "xb:ha"
-                                  else "Tasdiqlanadigan xabar topilmadi. Qaytadan /xabar yozing.")
-        return
-    vazifa = _tarqatma["vazifa"]
-    if vazifa and not vazifa.done():
-        await q.edit_message_text("Oldingi tarqatma hali tugamagan.")
-        return
-    royxat = await _baza(baza.tarqatma_royxati)
-    await q.edit_message_text(f"{len(royxat)} kishiga yuborilmoqda...")
-    _tarqatma["vazifa"] = asyncio.create_task(
-        _tarqat(context.bot, q.message.chat_id, royxat, kutish["matn"],
-                kutish["from_chat"], kutish["msg_id"], kutish["tugma"]))
+    kutish = _kutish.pop("xabar", None)
+    if q.data == "xb:yoq":
+        return await q.edit_message_text("Tarqatma bekor qilindi.")
+    if not kutish:
+        return await q.edit_message_text(
+            "Tasdiqlanadigan xabar topilmadi. Qaytadan /xabar yozing.")
+    if tarqatma.band():
+        return await q.edit_message_text(tarqatma.BAND_MATNI)
+    if q.data == "xb:tugmasiz":
+        kutish["tugma"] = None
+    await tarqatma.boshla(context.bot, q.message, **kutish)
 
 
-async def _tarqat(bot, admin_chat, royxat, matn, from_chat, msg_id, tugma=None):
-    """Fonda ishlaydi: bot bu paytda ham hammaga javob beradi."""
-    yetdi = yetmadi = 0
-    for uid in royxat:
-        for _ in range(3):
-            try:
-                if msg_id:
-                    await bot.copy_message(uid, from_chat, msg_id, reply_markup=tugma)
-                else:
-                    await bot.send_message(uid, matn, disable_web_page_preview=True)
-                yetdi += 1
-                break
-            except RetryAfter as e:
-                kut = e.retry_after
-                await asyncio.sleep((kut.total_seconds() if hasattr(kut, "total_seconds")
-                                     else float(kut)) + 1)
-            except Forbidden:
-                yetmadi += 1
-                await _baza(baza.bloklagan, uid)
-                break
-            except Exception as e:
-                log.warning("Tarqatma (%s): %s", uid, e)
-                yetmadi += 1
-                break
-        await asyncio.sleep(0.05)          # ~20 ta xabar/soniya
-    try:
-        await bot.send_message(admin_chat, f"Yetdi: {yetdi}\nYetmadi: {yetmadi}")
-    except Exception:
-        pass
+async def cmd_toxtat(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    """Ketayotgan tarqatmani to'xtatish."""
+    if _admin(update) and not tarqatma.toxtat():
+        await update.message.reply_text("Hozir hech qanday tarqatma ketmayapti.")
+
+
+async def on_tarqatma_tugma(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    """tt: — to'xtatish; td:<id> — qolganlariga davom ettirish."""
+    q = update.callback_query
+    if not sozlama.admin_mi(q.from_user.id):
+        return await q.answer()
+    if q.data.startswith("tt:"):
+        return await q.answer("To'xtatilmoqda..." if tarqatma.toxtat()
+                              else "Tarqatma ketmayapti.")
+    if tarqatma.band():
+        return await q.answer(tarqatma.BAND_MATNI, show_alert=True)
+    await q.answer()
+    await tarqatma.davom(context.bot, q.message, int(q.data[3:]))
+
+
+async def cmd_tugma_qosh(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    """Eski (kimga yetgani saqlanmagan) tarqatmaga keyin tugma qo'shish:
+    tarqatilgan xabarga reply qilib /tugma_qosh"""
+    if not _admin(update):
+        return
+    reply = update.message.reply_to_message
+    if not reply:
+        return await update.message.reply_text(
+            "Tarqatilgan xabarga reply qilib /tugma_qosh yozing.")
+    if tarqatma.band():
+        return await update.message.reply_text(tarqatma.BAND_MATNI)
+    await tugma_qosh.boshla(context.bot, reply)
+
+
+async def on_tugma_qosh(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    """tq:<id> — sinovdan keyin davom ettirish."""
+    q = update.callback_query
+    if not sozlama.admin_mi(q.from_user.id):
+        return await q.answer()
+    if tarqatma.band():
+        return await q.answer(tarqatma.BAND_MATNI, show_alert=True)
+    await q.answer()
+    await tugma_qosh.davom(context.bot, q.message, int(q.data[3:]))
 
 
 async def cmd_zaxira(update: Update, context: ContextTypes.DEFAULT_TYPE):
@@ -552,6 +572,7 @@ ADMIN_BUYRUQLAR = BUYRUQLAR + [
     BotCommand("kanallar", "Majburiy kanallar"),
     BotCommand("memlar", "Javob memlari va stikerlar"),
     BotCommand("xabar", "Hammaga xabar"),
+    BotCommand("toxtat", "Tarqatmani to'xtatish"),
     BotCommand("zaxira", "Baza nusxasi"),
     BotCommand("import", "Eski testlarni ko'chirish"),
 ]
@@ -577,6 +598,7 @@ async def post_init(app: Application):
     except Exception as e:
         log.warning("Menyu/buyruqlar o'rnatilmadi: %s", e)
     await _kanallarni_tekshir(app, men.id)
+    await tarqatma.uzilganini_ayt(app.bot)
     if not url:
         log.error("WEBAPP_URL ham, RAILWAY_PUBLIC_DOMAIN ham yo'q — "
                   "Mini App ochilmaydi. Railway'da domen yarating.")
@@ -898,6 +920,8 @@ def main():
     app.add_handler(CommandHandler("oila_reklama", cmd_oila_reklama))
     app.add_handler(CommandHandler("dost_reklama", cmd_dost_reklama))
     app.add_handler(CommandHandler("xabar", cmd_xabar))
+    app.add_handler(CommandHandler("toxtat", cmd_toxtat))
+    app.add_handler(CommandHandler("tugma_qosh", cmd_tugma_qosh))
     app.add_handler(CommandHandler("zaxira", cmd_zaxira))
     app.add_handler(CommandHandler("import", cmd_import))
     app.add_handler(MessageHandler(filters.Document.ALL & filters.CaptionRegex(r"^/import"),
@@ -913,6 +937,8 @@ def main():
         on_mem_fayl))
     app.add_handler(CallbackQueryHandler(on_kanal_tugma, pattern=r"^(kch|kfw):"))
     app.add_handler(CallbackQueryHandler(on_xabar_tasdiq, pattern=r"^xb:"))
+    app.add_handler(CallbackQueryHandler(on_tarqatma_tugma, pattern=r"^(tt:|td:\d+$)"))
+    app.add_handler(CallbackQueryHandler(on_tugma_qosh, pattern=r"^tq:\d+$"))
     app.add_handler(CallbackQueryHandler(on_reklama_tugma, pattern=r"^(rk|rx):"))
     app.add_handler(MessageHandler(filters.ChatType.PRIVATE & filters.FORWARDED, on_forward))
     app.add_handler(InlineQueryHandler(on_inline))

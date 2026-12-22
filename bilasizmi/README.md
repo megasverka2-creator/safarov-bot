@@ -59,7 +59,9 @@ Testni **yechish** uchun obuna so'ralmaydi.
 | `/stats` | Foydalanuvchilar, testlar, yechilganlar |
 | `/kanallar` | Majburiy kanallar ro'yxati va o'chirish |
 | `/kanal_qosh @kanal` | Majburiy kanal qo'shish |
-| `/xabar matn` | Hammaga xabar. Rasm yoki video xabarga reply qilib ham yuborish mumkin |
+| `/xabar matn` | Hammaga xabar. Rasm yoki videoga reply qilinsa, "Test tuzish" tugmasi qo'shiladi va avval ko'rinishi chiqadi |
+| `/toxtat` | Ketayotgan tarqatmani to'xtatish. "Davom ettirish" tugmasi faqat yetmaganlarga yuboradi |
+| `/tugma_qosh` | Eski, tugmasiz ketgan tarqatma xabarlariga keyin tugma qo'shish (o'sha xabarga reply qilib) |
 | `/zaxira` | Bazaning nusxasi fayl bo'lib keladi |
 | `/import` | Eski testlarni ko'chirish |
 | `/memlar` | Memlarni guruh bo'yicha birma-bir ko'rish, o'chirish, boshqa guruhga o'tkazish |
