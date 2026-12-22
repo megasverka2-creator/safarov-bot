@@ -12,6 +12,7 @@ TUZILISH
   baza.py      — SQLite; javoblar faqat serverda tekshiriladi
   savollar.py  — savollar banki
   kartalar.py  — ulashiladigan rasmlar
+  gifkarta.py  — taklif kartasining GIF varianti
   eski.py      — @safarovblog_bot'dagi eski testlarni ko'chirish
 
 Railway: bu papka ALOHIDA servis (Settings → Root Directory: bilasizmi),
@@ -53,6 +54,7 @@ from telegram.ext import (Application, BaseUpdateProcessor, CallbackQueryHandler
 import baza
 import eski
 import kanal
+import gifkarta
 import kartalar
 import memlar
 import server
@@ -146,11 +148,15 @@ async def _test_taklifi(update, kod):
     if ur and ur["tugadi"]:
         tugma = _ilova_tugma("Natijamni ko'rish", f"#t/{kod}")
         izoh = "Siz bu testni yechgansiz — natijangiz va reyting shu yerda."
+        if await gifkarta.yubor(update.message, test, caption=izoh,
+                                reply_markup=_klaviatura([tugma])):
+            await server.chaqiriq_yubor(update.get_bot(), user.id)
+            return
         rasm = await asyncio.to_thread(kartalar.taklif_karta, test["ism"],
                                        sozlama.BOT_NOMI, len(test["savollar"]))
         await update.message.reply_photo(rasm, caption=izoh,
                                          reply_markup=_klaviatura([tugma]))
-        await server.chaqiriq_yubor(context.bot, user.id)
+        await server.chaqiriq_yubor(update.get_bot(), user.id)
         return
     else:
         tugma = _ilova_tugma("Testni boshlash", f"#t/{kod}")
@@ -158,11 +164,13 @@ async def _test_taklifi(update, kod):
         izoh = (f"{ism} sizni sinovga chaqirdi!\n\n"
                 f"«{ism}ni qanchalik bilasiz?» — "
                 f"{len(test['savollar'])} ta savol, bir daqiqa vaqt.")
+    tugmalar = _klaviatura([tugma], [_ilova_tugma("O'z testimni tuzish", "#yarat")])
+    if await gifkarta.yubor(update.message, test, caption=izoh,
+                            reply_markup=tugmalar):
+        return
     rasm = await asyncio.to_thread(kartalar.taklif_karta, test["ism"],
                                    sozlama.BOT_NOMI, len(test["savollar"]))
-    await update.message.reply_photo(rasm, caption=izoh,
-                                     reply_markup=_klaviatura(
-                                         [tugma], [_ilova_tugma("O'z testimni tuzish", "#yarat")]))
+    await update.message.reply_photo(rasm, caption=izoh, reply_markup=tugmalar)
 
 
 async def cmd_mening(update: Update, context: ContextTypes.DEFAULT_TYPE):
@@ -215,8 +223,7 @@ async def on_inline(update: Update, context: ContextTypes.DEFAULT_TYPE):
         if not test or not test["faol"] or not asos:
             continue
         rasm = f"{asos}karta/t/{kod}.jpg"
-        natijalar.append(InlineQueryResultPhoto(
-            id=f"t_{kod}", photo_url=rasm, thumbnail_url=rasm,
+        umumiy = dict(
             title=f"{sozlama.ism_b(test['ism'])}ni qanchalik bilasiz?",
             caption=f"{sozlama.ism_b(test['ism'])}ni qanchalik bilasiz?\n"
                     f"{len(test['savollar'])} ta savol — sinab ko'ring!\n\n"
@@ -224,7 +231,14 @@ async def on_inline(update: Update, context: ContextTypes.DEFAULT_TYPE):
             reply_markup=InlineKeyboardMarkup([
                 [InlineKeyboardButton("Testni yechish", url=sozlama.test_havolasi(kod))],
                 [InlineKeyboardButton("O'z testimni tuzish",
-                                      url=f"https://t.me/{sozlama.BOT_NOMI}?start=yarat")]])))
+                                      url=f"https://t.me/{sozlama.BOT_NOMI}?start=yarat")]]))
+        # birinchi test uchun GIF'ni ozgina kutamiz, qolganlari tayyor bo'lsa
+        if await gifkarta.kut(test, 4 if kod == kodlar[0] else 0.01):
+            natijalar.append(gifkarta.inline_natija(
+                f"g_{kod}", test, asos + gifkarta.manzil(test), rasm, **umumiy))
+        else:
+            natijalar.append(InlineQueryResultPhoto(
+                id=f"t_{kod}", photo_url=rasm, thumbnail_url=rasm, **umumiy))
     try:
         await iq.answer(natijalar, cache_time=30, is_personal=True)
     except Exception as e:

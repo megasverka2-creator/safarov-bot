@@ -32,6 +32,7 @@ from telegram import (InlineKeyboardButton, InlineKeyboardMarkup,
 from telegram.error import BadRequest, Forbidden, NetworkError, TimedOut
 
 import baza
+import gifkarta
 import kartalar
 import memlar
 import sozlama
@@ -334,6 +335,10 @@ async def api_yarat(request):
     except baza.Xato as e:
         return _xato(e.matn, 400, e.kod)
     log.info("Yangi test %s (egasi %s)", kod, uid)
+    # egasi "Ulashish"ni bosguncha GIF tayyor bo'lib tursin
+    yangi = await _baza(baza.test_ol, kod)
+    if yangi:
+        gifkarta.tayyorla(yangi)
     return _javob({"kod": kod, "havola": sozlama.test_havolasi(kod)})
 
 
@@ -354,6 +359,7 @@ async def api_test(request):
         "homiy": sozlama.HOMIY_KANAL,
     }
     if egasimi:
+        gifkarta.tayyorla(test)
         javob["natija"] = await _natija_bloki(test, uid, True)
         return _javob(javob)
     javob["savollar"] = [{"s": sv["s"], "v": sv["v"]} for sv in test["savollar"]]
@@ -439,6 +445,7 @@ async def api_ulash(request):
         return _xato("Bu test topilmadi.", 404, "topilmadi")
     havola = sozlama.test_havolasi(kod)
     ism = sozlama.ism_b(test["ism"])
+    gif = None
 
     if tur == "natija":
         ur = await _baza(baza.urinish_ol, kod, uid)
@@ -456,6 +463,8 @@ async def api_ulash(request):
                 f"{len(test['savollar'])} ta savol — sinab ko'ring!\n\n"
                 "Yechib bo'lgach, o'zingiz ham test tuzing: do'stlaringiz sizni qanchalik bilishini sinab ko'ring!")
         rasm = f"karta/t/{kod}.jpg"
+        if await gifkarta.kut(test, 6):
+            gif = gifkarta.manzil(test)
         tugmalar = [[InlineKeyboardButton("Testni yechish", url=havola)],
                     [InlineKeyboardButton("O'z testimni tuzish",
                                           url=f"https://t.me/{sozlama.BOT_NOMI}?start=yarat")]]
@@ -465,17 +474,23 @@ async def api_ulash(request):
     rasm_url = _ochiq_url(rasm)
     if _app is None or not rasm_url:
         return _javob(zaxira)
-    try:
-        tayyor = await _app.bot.save_prepared_inline_message(
-            user_id=uid,
-            result=InlineQueryResultPhoto(
-                id=uuid.uuid4().hex, photo_url=rasm_url, thumbnail_url=rasm_url,
-                caption=matn, reply_markup=InlineKeyboardMarkup(tugmalar)),
-            allow_user_chats=True, allow_group_chats=True,
-            allow_channel_chats=True)
-        zaxira["id"] = tayyor.id
-    except Exception as e:
-        log.warning("Tayyor xabar saqlanmadi (zaxira havola ishlatiladi): %s", e)
+    umumiy = dict(caption=matn, reply_markup=InlineKeyboardMarkup(tugmalar))
+    natijalar = [InlineQueryResultPhoto(
+        id=uuid.uuid4().hex, photo_url=rasm_url, thumbnail_url=rasm_url, **umumiy)]
+    if gif:
+        # avval GIF; Telegram uni qabul qilmasa, odatdagi rasm ketadi
+        natijalar.insert(0, gifkarta.inline_natija(
+            uuid.uuid4().hex, test, _ochiq_url(gif), rasm_url, **umumiy))
+    for natija in natijalar:
+        try:
+            tayyor = await _app.bot.save_prepared_inline_message(
+                user_id=uid, result=natija,
+                allow_user_chats=True, allow_group_chats=True,
+                allow_channel_chats=True)
+            zaxira["id"] = tayyor.id
+            break
+        except Exception as e:
+            log.warning("Tayyor xabar saqlanmadi (%s): %s", natija.type, e)
     return _javob(zaxira)
 
 
@@ -618,6 +633,16 @@ async def karta_taklif(request):
     return _rasm_javobi(baytlar)
 
 
+async def karta_gif(request):
+    """Taklif kartasining GIF (ovozsiz MP4) varianti."""
+    test = await _baza(baza.test_ol, request.match_info["kod"].upper()[:16])
+    yol = await gifkarta.kut(test, 8) if test else None
+    if not yol:
+        raise web.HTTPNotFound()
+    return web.FileResponse(yol, headers={"Content-Type": "video/mp4",
+                                          "Cache-Control": "public, max-age=86400"})
+
+
 async def karta_natija(request):
     kod = request.match_info["kod"].upper()[:16]
     try:
@@ -722,6 +747,7 @@ def ilova():
     s.router.add_post("/api/ochir", api_ochir)
     s.router.add_post("/api/ulash", api_ulash)
     s.router.add_get("/karta/t/{kod}.jpg", karta_taklif)
+    s.router.add_get("/karta/t/{kod}.mp4", karta_gif)
     s.router.add_get("/karta/n/{kod}/{uid}/{imzo}.jpg", karta_natija)
     return s
 
