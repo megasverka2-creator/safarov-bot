@@ -1,6 +1,6 @@
 # «Meni qanchalik bilasiz?» — alohida bot
 
-Bu faqat test boti: o'z testingizni tuzasiz, do'stlaringiz uni yechadi, kim
+Botning asosiy bo'limi do'stlik testi: o'z testingizni tuzasiz, do'stlaringiz uni yechadi, kim
 sizni eng yaxshi bilishini reytingda ko'rasiz. Hammasi Mini App ichida bo'ladi.
 Anonim savol-javob alohida botga ko'chiriladi.
 
@@ -14,6 +14,7 @@ Anonim savol-javob alohida botga ko'chiriladi.
 | `baza.py` | SQLite. To'g'ri javoblar faqat serverda tekshiriladi |
 | `savollar.py` | 50 ta savoldan iborat bank |
 | `kartalar.py` | Taklif va natija rasmlari (chat va Stories uchun) |
+| `zakovat.py` | Zakovat: kanal adminlari uchun viktorina, kanalga joylash |
 | `eski.py` | @safarovblog_bot'dagi eski testlarni ko'chirish |
 | `index.html` | Mini App |
 | `memlar.py`, `memlar/` | Javobdan keyin va yaxshi natijada (9-10) chiqadigan memlar |
@@ -52,6 +53,17 @@ Kanallarni Railway'da emas, botning o'zida boshqarasiz:
 
 Testni **yechish** uchun obuna so'ralmaydi.
 
+## Zakovat (kanal adminlari uchun viktorina)
+
+Har kim tuza oladi: `/zakovat`, `/start zakovat` yoki Mini App bosh sahifasi.
+Mavzu tanlanadi, 5 tadan 30 tagacha savol yoziladi (2-4 variant), keyin
+zakovat kanalga joylanadi. Buning uchun bot o'sha kanalda admin bo'lib,
+«Xabar joylash» huquqiga ega bo'lishi, joylayotgan odam ham admin bo'lishi
+kerak. Post tugmasidagi qatnashchilar soni 15 soniyada bir yangilanadi,
+reyting sahifasi ochiq turganda 8 soniyada bir. Har kim bir marta yechadi;
+teng ballda oldinroq tugatgan yuqorida turadi. Tuzuvchiga har qatnashchi
+emas, faqat 1, 10, 50, 100... -qatnashchi haqida xabar boradi.
+
 ## Admin buyruqlari
 
 | Buyruq | Vazifasi |
@@ -73,6 +85,11 @@ Do'stlarga ketadigan "Muslimni qanchalik bilasiz?" kartasi harakatli
 GIF orqa fonda 1-2 soniyada yasaladi, vaqtinchalik papkada turadi (volume
 ishlatilmaydi). Tayyor bo'lmasa yoki xato chiqsa, odatdagi rasm yuboriladi.
 ffmpeg `imageio-ffmpeg` paketi bilan birga o'rnatiladi.
+
+Zakovat kartasi ham harakatli: g'ildirak aylanib, mavzuga mos belgida
+to'xtaydi (kitob, oy, nota, ustun, to'p, globus, kino, harf). Belgi mavzu
+so'zidan topiladi (`gifkarta.py`, `_BELGILAR`), topilmasa "?" chiqadi.
+Asoslari: `rasmlar/zakovat_*.mp4`.
 
 ## Javob memlari
 

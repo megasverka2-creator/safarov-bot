@@ -10,6 +10,7 @@ tranzaksiyalari qisqa: ichida tarmoq yoki boshqa kutish yo'q.
 JADVALLAR
   foydalanuvchilar — botni ochgan yoki testni o'ynagan har kim
   testlar         — savollar JSON'da: [{"s": savol, "v": [4 variant], "t": to'g'ri}]
+                    tur: 'dost' yoki 'zakovat' (zakovatda ism — mavzu nomi)
   urinishlar      — kim qaysi testni qanday yechdi. (test, uid) — YAGONA:
                     har kim bitta testni bir marta yechadi.
 
@@ -30,6 +31,7 @@ from savollar import SAVOL_MAKS, SAVOL_SONI, VARIANT_MAKS, VARIANT_SONI
 DATA_DIR = os.environ.get("DATA_DIR", ".")
 DB_PATH = os.environ.get("BILASIZMI_DB", os.path.join(DATA_DIR, "bilasizmi.db"))
 ISM_MAKS = 32
+ZAKOVAT_KAM, ZAKOVAT_KOP = 5, 30        # zakovatdagi savollar soni
 
 # Kodda chalkash belgilar yo'q (O/0, I/1) — og'zaki aytilsa ham adashmaydi
 _KOD_ALIFBO = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
@@ -141,7 +143,25 @@ def init():
             msg_id INTEGER NOT NULL,    -- 0: yetmadi
             PRIMARY KEY (tid, uid)
         ) WITHOUT ROWID;
+        -- ZAKOVAT: adminlar ulagan kanallar va kanaldagi postlar
+        CREATE TABLE IF NOT EXISTS zakovat_kanallar (
+            uid INTEGER NOT NULL,
+            chat_id INTEGER NOT NULL,
+            username TEXT,
+            nomi TEXT,
+            PRIMARY KEY (uid, chat_id)
+        );
+        CREATE TABLE IF NOT EXISTS zakovat_postlar (
+            kod TEXT NOT NULL,
+            chat_id INTEGER NOT NULL,
+            msg_id INTEGER NOT NULL,
+            PRIMARY KEY (chat_id, msg_id)
+        );
+        CREATE INDEX IF NOT EXISTS zakovat_postlar_kod ON zakovat_postlar(kod);
         """)
+        ustunlar = {r[1] for r in c.execute("PRAGMA table_info(testlar)")}
+        if "tur" not in ustunlar:
+            c.execute("ALTER TABLE testlar ADD COLUMN tur TEXT NOT NULL DEFAULT 'dost'")
         c.commit()
 
 
@@ -251,10 +271,15 @@ def tarqatma_uzilganlar():
 # ======================================================================
 # TESTLAR
 # ======================================================================
-def savollarni_tekshir(savollar):
+def savollarni_tekshir(savollar, tur="dost"):
     """Mini App yuborgan savollarni tekshiradi va tozalaydi.
     Noto'g'ri bo'lsa Xato ko'taradi."""
-    if not isinstance(savollar, list) or len(savollar) != SAVOL_SONI:
+    if tur == "zakovat":
+        if not isinstance(savollar, list) \
+                or not ZAKOVAT_KAM <= len(savollar) <= ZAKOVAT_KOP:
+            raise Xato("savollar", f"{ZAKOVAT_KAM} tadan {ZAKOVAT_KOP} tagacha "
+                                   "savol bo'lishi kerak.")
+    elif not isinstance(savollar, list) or len(savollar) != SAVOL_SONI:
         raise Xato("savollar", f"Aynan {SAVOL_SONI} ta savol bo'lishi kerak.")
     toza = []
     korilgan = set()
@@ -268,18 +293,21 @@ def savollarni_tekshir(savollar):
         if s.lower() in korilgan:
             raise Xato("savollar", f"{n}-savol takrorlangan.")
         korilgan.add(s.lower())
-        if not isinstance(v, list) or len(v) != VARIANT_SONI:
-            raise Xato("savollar", f"{n}-savolda {VARIANT_SONI} ta variant bo'lishi kerak.")
+        # zakovatda "ha / yo'q" kabi savollar ham bo'ladi: 2 tadan boshlab
+        kam = 2 if tur == "zakovat" else VARIANT_SONI
+        if not isinstance(v, list) or not kam <= len(v) <= VARIANT_SONI:
+            raise Xato("savollar", f"{n}-savolda {kam if kam == VARIANT_SONI else '2-4'} "
+                                   "ta variant bo'lishi kerak.")
         v = [toza_matn(x, VARIANT_MAKS) for x in v]
         if not all(v):
             raise Xato("savollar", f"{n}-savolda bo'sh variant bor.")
-        if len({x.lower() for x in v}) != VARIANT_SONI:
+        if len({x.lower() for x in v}) != len(v):
             raise Xato("savollar", f"{n}-savolda bir xil variantlar bor.")
         try:
             t = int(sv.get("t"))
         except (TypeError, ValueError):
             raise Xato("savollar", f"{n}-savolda javobingiz belgilanmagan.")
-        if not 0 <= t < VARIANT_SONI:
+        if not 0 <= t < len(v):
             raise Xato("savollar", f"{n}-savolda javobingiz belgilanmagan.")
         toza.append({"s": s, "v": v, "t": t})
     return toza
@@ -292,12 +320,12 @@ def _yangi_kod(c):
             return kod
 
 
-def test_yarat(egasi, ism, savollar, kunlik_chegara=20):
-    """Yangi test. Qaytadi: kod."""
-    savollar = savollarni_tekshir(savollar)
+def test_yarat(egasi, ism, savollar, kunlik_chegara=20, tur="dost"):
+    """Yangi test yoki zakovat. Qaytadi: kod."""
+    savollar = savollarni_tekshir(savollar, tur)
     ism = toza_matn(ism, ISM_MAKS)
     if not ism:
-        raise Xato("ism", "Ismingizni yozing.")
+        raise Xato("ism", "Mavzuni yozing." if tur == "zakovat" else "Ismingizni yozing.")
     with closing(ulan()) as c:
         c.execute("BEGIN IMMEDIATE")
         bugun = c.execute(
@@ -307,21 +335,22 @@ def test_yarat(egasi, ism, savollar, kunlik_chegara=20):
             c.rollback()
             raise Xato("chegara", "Bugun juda ko'p test tuzdingiz. Ertaga urinib ko'ring.")
         kod = _yangi_kod(c)
-        c.execute("INSERT INTO testlar (kod, egasi, ism, savollar, yaratildi) "
-                  "VALUES (?,?,?,?,?)",
+        c.execute("INSERT INTO testlar (kod, egasi, ism, savollar, yaratildi, tur) "
+                  "VALUES (?,?,?,?,?,?)",
                   (kod, egasi, ism, json.dumps(savollar, ensure_ascii=False),
-                   _hozir()))
+                   _hozir(), tur))
         c.commit()
         return kod
 
 
 def _test_qatori(c, kod):
-    q = c.execute("SELECT kod, egasi, ism, savollar, yaratildi, faol "
+    q = c.execute("SELECT kod, egasi, ism, savollar, yaratildi, faol, tur "
                   "FROM testlar WHERE kod=?", (kod,)).fetchone()
     if not q:
         return None
     return {"kod": q[0], "egasi": q[1], "ism": q[2],
-            "savollar": json.loads(q[3]), "yaratildi": q[4], "faol": bool(q[5])}
+            "savollar": json.loads(q[3]), "yaratildi": q[4], "faol": bool(q[5]),
+            "tur": q[6]}
 
 
 def test_ol(kod):
@@ -342,16 +371,16 @@ def test_ochir(kod, uid):
 def mening_testlarim(uid):
     with closing(ulan()) as c:
         qatorlar = c.execute("""
-            SELECT t.kod, t.ism, t.yaratildi,
+            SELECT t.kod, t.ism, t.yaratildi, t.tur, json_array_length(t.savollar),
                    COUNT(u.uid), AVG(u.ball), MAX(u.tugatildi)
             FROM testlar t
             LEFT JOIN urinishlar u ON u.kod = t.kod AND u.tugadi = 1
             WHERE t.egasi = ? AND t.faol = 1
             GROUP BY t.kod ORDER BY t.yaratildi DESC LIMIT 50""", (uid,)).fetchall()
-    return [{"kod": k, "ism": i, "yaratildi": y, "oynadi": n,
+    return [{"kod": k, "ism": i, "yaratildi": y, "tur": tur, "soni": s, "oynadi": n,
              "ortacha": round(o, 1) if o is not None else None,
              "oxirgi": ox}
-            for k, i, y, n, o, ox in qatorlar]
+            for k, i, y, tur, s, n, o, ox in qatorlar]
 
 
 # ======================================================================
@@ -448,9 +477,19 @@ def reyting(kod, limit=10, uid=None):
     return royxat, orin, jami
 
 
-def baho(ball, jami=SAVOL_SONI):
+ZAKOVAT_BAHO = ((1, "Mukammal natija!"), (0.8, "Zo'r natija!"), (0.6, "Yaxshi natija"),
+                (0.4, "Yomon emas"), (0, "Keyingi safar albatta chiqadi"))
+
+
+def _zakovat_baho(ulush):
+    return next(b for chegara, b in ZAKOVAT_BAHO if ulush >= chegara)
+
+
+def baho(ball, jami=SAVOL_SONI, tur="dost"):
     """Natija yorlig'i."""
     ulush = ball / jami if jami else 0
+    if tur == "zakovat":
+        return _zakovat_baho(ulush)
     if ulush >= 1:
         return "Siz uni o'zidan ham yaxshi bilasiz!"
     if ulush >= 0.8:
@@ -462,10 +501,12 @@ def baho(ball, jami=SAVOL_SONI):
     return "Ko'proq suhbatlashish vaqti keldi"
 
 
-def baho_karta(ball, jami=SAVOL_SONI):
+def baho_karta(ball, jami=SAVOL_SONI, tur="dost"):
     """Ulashiladigan rasm uchun yorliq — uchinchi shaxsda, chunki rasmda
     "Ali Muslimni qanchalik biladi?" turadi."""
     ulush = ball / jami if jami else 0
+    if tur == "zakovat":
+        return _zakovat_baho(ulush)
     if ulush >= 1:
         return "Mukammal natija!"
     if ulush >= 0.8:
@@ -507,16 +548,62 @@ def kanallar():
 
 
 # ======================================================================
+# ZAKOVAT — ulangan kanallar va kanaldagi postlar
+# ======================================================================
+def zkanal_yoz(uid, chat_id, username, nomi):
+    with closing(ulan()) as c:
+        c.execute("INSERT OR REPLACE INTO zakovat_kanallar VALUES (?,?,?,?)",
+                  (uid, chat_id, username, toza_matn(nomi, 64)))
+        c.commit()
+
+
+def zkanal_ochir(chat_id):
+    """Bot kanaldan chiqarildi: hech kimning ro'yxatida qolmasin."""
+    with closing(ulan()) as c:
+        c.execute("DELETE FROM zakovat_kanallar WHERE chat_id=?", (chat_id,))
+        c.commit()
+
+
+def zkanallar(uid):
+    with closing(ulan()) as c:
+        return [{"chat_id": i, "username": u, "nomi": n or "Kanal"}
+                for i, u, n in c.execute(
+                    "SELECT chat_id, username, nomi FROM zakovat_kanallar "
+                    "WHERE uid=? ORDER BY nomi", (uid,))]
+
+
+def zpost_yoz(kod, chat_id, msg_id):
+    with closing(ulan()) as c:
+        c.execute("INSERT OR REPLACE INTO zakovat_postlar VALUES (?,?,?)",
+                  (kod, chat_id, msg_id))
+        c.commit()
+
+
+def zpostlar(kod):
+    with closing(ulan()) as c:
+        return c.execute("SELECT chat_id, msg_id FROM zakovat_postlar WHERE kod=?",
+                         (kod,)).fetchall()
+
+
+def zpost_ochir(chat_id, msg_id):
+    with closing(ulan()) as c:
+        c.execute("DELETE FROM zakovat_postlar WHERE chat_id=? AND msg_id=?",
+                  (chat_id, msg_id))
+        c.commit()
+
+
+# ======================================================================
 # STATISTIKA va KO'CHIRISH
 # ======================================================================
 def statistika():
     """Faqat yangi bot ma'lumotlari. Eski botdan ko'chgan testlar
     (manba='eski') va ko'chgan natijalar (javoblar IS NULL) hisobga
-    kirmaydi, ular alohida "eski_*" kalitlarida."""
+    kirmaydi, ular alohida "eski_*" kalitlarida. Zakovat ham alohida."""
     kun = _hozir() - 86400
     hafta = _hozir() - 7 * 86400
-    yangi_test = "COALESCE(manba,'yangi')!='eski'"
-    yangi_ur = "tugadi=1 AND javoblar IS NOT NULL"
+    yangi_test = "COALESCE(manba,'yangi')!='eski' AND tur='dost'"
+    zakovatlar = "(SELECT kod FROM testlar WHERE tur='zakovat')"
+    yangi_ur = f"tugadi=1 AND javoblar IS NOT NULL AND kod NOT IN {zakovatlar}"
     with closing(ulan()) as c:
         def bir(sql, *a):
             return c.execute(sql, a).fetchone()[0]
@@ -535,6 +622,9 @@ def statistika():
             "yechilgan_7k": bir(f"SELECT COUNT(*) FROM urinishlar WHERE {yangi_ur} AND tugatildi>?", hafta),
             "yechgan_odam": bir(f"SELECT COUNT(DISTINCT uid) FROM urinishlar WHERE {yangi_ur}"),
             "ortacha_ball": bir(f"SELECT ROUND(AVG(ball),1) FROM urinishlar WHERE {yangi_ur}"),
+            "zakovat": bir("SELECT COUNT(*) FROM testlar WHERE tur='zakovat'"),
+            "zakovat_24s": bir("SELECT COUNT(*) FROM testlar WHERE tur='zakovat' AND yaratildi>?", kun),
+            "zakovat_yechilgan": bir(f"SELECT COUNT(*) FROM urinishlar WHERE tugadi=1 AND kod IN {zakovatlar}"),
             "eski_test": bir("SELECT COUNT(*) FROM testlar WHERE manba='eski'"),
             "eski_natija": bir("SELECT COUNT(*) FROM urinishlar WHERE tugadi=1 AND javoblar IS NULL"),
         }
