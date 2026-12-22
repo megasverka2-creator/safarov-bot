@@ -387,7 +387,8 @@ async def cmd_xabar(update: Update, context: ContextTypes.DEFAULT_TYPE):
         "matn": matn,
         "from_chat": reply.chat_id if reply else None,
         "msg_id": reply.message_id if reply else None,
-        "tugma": reply.reply_markup if reply else None,
+        # tugmasiz xabarga (masalan, qo'lda yuborilgan video) "Test tuzish" qo'shiladi
+        "tugma": (reply.reply_markup or server.reklama_tugmasi()) if reply else None,
     }
     await update.message.reply_text(
         f"Bu xabar {len(royxat)} kishiga yuboriladi (botni bloklaganlar "
