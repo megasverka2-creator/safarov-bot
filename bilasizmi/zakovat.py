@@ -35,6 +35,7 @@ log = logging.getLogger(__name__)
 YANGILASH_SEK = 15              # post tugmasi bundan tez-tez tahrirlanmaydi
 _kutayotgan = {}                # kod -> asyncio.Task
 # Kanalda minglab odam o'ynashi mumkin: egasiga har biri emas, shular aytiladi
+YOPIQ = "Bu bo'lim hozircha yopiq."
 XABAR_SONLARI = {1, 10, 50, 100, 250, 500, 1000, 2500, 5000, 10000}
 
 
@@ -88,6 +89,8 @@ async def _tekshir(bot, ref, uid):
 
 async def joyla(bot, kod, uid, ref):
     """Zakovatni kanalga joylaydi. Qaytadi: post havolasi."""
+    if not sozlama.zakovat_mumkin(uid):
+        raise baza.Xato("yopiq", YOPIQ)
     test = await _baza(baza.test_ol, kod)
     if not test or not test["faol"] or not zakovatmi(test) or test["egasi"] != uid:
         raise baza.Xato("topilmadi", "Zakovat topilmadi.")
@@ -162,7 +165,7 @@ async def on_azolik(update, context):
         return
     await _baza(baza.zkanal_yoz, u.from_user.id, u.chat.id, u.chat.username, u.chat.title)
     url = sozlama.webapp_url()
-    if not url:
+    if not url or not sozlama.zakovat_mumkin(u.from_user.id):
         return
     try:
         await context.bot.send_message(

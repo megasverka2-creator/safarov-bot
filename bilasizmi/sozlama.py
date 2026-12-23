@@ -13,6 +13,9 @@ SOZLAMALAR — Railway → Variables
                  (RAILWAY_PUBLIC_DOMAIN) olinadi — odatda yozish shart emas.
   HOMIY_KANAL  — ixtiyoriy: natija sahifasi tagida kichik havola
                  (masalan @safaroov_blog). Bo'sh bo'lsa — hech narsa chiqmaydi.
+  ZAKOVAT_OCHIQ — Zakovat bo'limi odamlarga ko'rinsinmi: 1 — ha. Berilmasa
+                 yashirin: menyu, matn va bosh sahifada chiqmaydi, faqat
+                 adminlar /zakovat bilan ochadi. Tuzilganlari ishlayveradi.
 
 MAJBURIY KANALLAR Railway'da emas, botning o'zida boshqariladi (admin):
   /kanallar, /kanal_qosh @kanal yoki kanaldan postni botga forward qiling.
@@ -29,6 +32,16 @@ ADMINLAR = ({ADMIN_ID} | {int(x) for x in re.findall(
 
 def admin_mi(uid):
     return uid in ADMINLAR
+
+
+ZAKOVAT_OCHIQ = os.environ.get("ZAKOVAT_OCHIQ", "").strip() == "1"
+
+
+def zakovat_mumkin(uid):
+    """Shu odam zakovat tuzib, kanalga joylay oladimi?"""
+    return ZAKOVAT_OCHIQ or admin_mi(uid)
+
+
 PORT = int(os.environ.get("PORT", "8080"))
 HOMIY_KANAL = os.environ.get("HOMIY_KANAL", "").strip().lstrip("@")
 # initData imzosi qancha amal qiladi (Mini App uzoq ochiq tursa ham)

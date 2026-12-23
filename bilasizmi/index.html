@@ -400,18 +400,20 @@ function storyga(karta, ism, ball, jami) {
 // Botning bo'limlari: yangi bo'lim shu yerga qo'shiladi
 const BOLIMLAR = [
   {nom: "Do'stlik testi", izoh: "Yaqinlaringiz sizni qanchalik biladi? 10 ta savolga javob bering va ularga yuboring.", tugma: "Test tuzish", yol: "yarat"},
-  {nom: "Zakovat", izoh: "Kanalingiz uchun viktorina: mavzuni tanlang, savollarni yozing, obunachilar qatnashsin.", tugma: "Zakovat tuzish", yol: "zakovat"},
+  {nom: "Zakovat", izoh: "Kanalingiz uchun viktorina: mavzuni tanlang, savollarni yozing, obunachilar qatnashsin.", tugma: "Zakovat tuzish", yol: "zakovat", ochiqmi: (m) => m.zakovat_ochiq},
 ];
-async function boshEkrani(royxatga) {
-  if (!holat.men) {
-    yuklanish();
-    try { holat.men = await api("/api/men"); }
-    catch (e) {
-      if (e.kod === "imzo") return tashqaridaEkran();
-      return xatoEkrani(e.message, () => chiz(joriy));
-    }
+async function menOl() {
+  if (holat.men) return true;
+  yuklanish();
+  try { holat.men = await api("/api/men"); return true; }
+  catch (e) {
+    if (e.kod === "imzo") tashqaridaEkran(); else xatoEkrani(e.message, () => chiz(joriy));
+    return false;
   }
-  const m = holat.men;
+}
+async function boshEkrani(royxatga) {
+  if (!await menOl()) return;
+  const m = holat.men, bolimlar = BOLIMLAR.filter((b) => !b.ochiqmi || b.ochiqmi(m));
   const pufaklar = [["?", "right:-10px;top:-24px;font-size:150px;--r:14deg"], ["?", "right:78px;bottom:-34px;font-size:90px;--r:-12deg;animation-delay:-2s"],
                     ["?", "left:58%;top:22px;font-size:46px;--r:8deg;animation-delay:-4s"]]
     .map(([b, s]) => el("span", {class: "pufak", style: s}, b));
@@ -420,7 +422,7 @@ async function boshEkrani(royxatga) {
     el("div", {class: "hero"}, pufaklar,
       el("h1", null, "Bilasizmi?"),
       el("p", null, "Savollarni siz tuzasiz, boshqalar javob beradi. Kim ko'proq biladi, reyting ko'rsatadi.")),
-    ...BOLIMLAR.map((b) => el("div", {class: "card mt16"},
+    ...bolimlar.map((b) => el("div", {class: "card mt16"},
       el("div", {class: "sarlavha", style: "margin-bottom:6px"}, b.nom),
       el("p", {class: "muted"}, b.izoh),
       el("button", {class: "btn mt12", on: {click: () => { hap(); bor(b.yol); }}}, b.tugma))),
@@ -429,7 +431,7 @@ async function boshEkrani(royxatga) {
       testlar.map(testElementi)) : null,
     el("div", {class: "card mt24"},
       el("div", {class: "sarlavha"}, "Qanday ishlaydi?"),
-      [["Bo'limni tanlang", "Savollarni tayyorlang: bir necha daqiqa kifoya"],
+      [[bolimlar.length > 1 ? "Bo'limni tanlang" : "Test tuzing", "Savollarni tayyorlang: bir necha daqiqa kifoya"],
        ["Yuboring", "Do'stlaringizga, guruhga yoki kanalingizga"],
        ["Reytingni kuzating", "Kim yechsa, natijasi darhol qo'shiladi"]]
         .map(([b, s], i) => el("div", {class: "qadam"}, el("div", {class: "raqam"}, i + 1), el("div", null, el("b", null, b), el("span", null, s))))),
@@ -993,6 +995,8 @@ function zXato(sv, k) {
 }
 function zSaqla() { saqla(Z_QORALAMA, Z); }
 async function zakovatEkrani() {
+  if (!await menOl()) return;
+  if (!holat.men.zakovat_mumkin) return bor("bosh", true);
   if (!holat.obunaOk) {
     yuklanish();
     try {
@@ -1128,7 +1132,7 @@ function zakovatTayyor(t) {
 }
 function zUlashTugmalari(t) {
   return [
-    el("button", {class: "btn mt16", on: {click: () => kanalVaraqasi(t.kod)}}, "Kanalga joylash"),
+    t.joylash && el("button", {class: "btn mt16", on: {click: () => kanalVaraqasi(t.kod)}}, "Kanalga joylash"),
     el("div", {class: "qator mt12"},
       el("button", {class: "btn ghost kichik", on: {click: () => ulash(t.kod, "taklif")}}, "Chatga yuborish"),
       el("button", {class: "btn ghost kichik", on: {click: () => nusxala(t.havola)}}, "Havola"))];

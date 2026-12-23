@@ -55,7 +55,11 @@ Testni **yechish** uchun obuna so'ralmaydi.
 
 ## Zakovat (kanal adminlari uchun viktorina)
 
-Har kim tuza oladi: `/zakovat`, `/start zakovat` yoki Mini App bosh sahifasi.
+**Hozircha yashirin.** Menyu, matnlar va bosh sahifada ko'rinmaydi, faqat
+adminlar `/zakovat` bilan ocha oladi. Avval tuzilgan zakovatlar havolasi
+ishlayveradi. Hammaga ochish: Railway → Variables → `ZAKOVAT_OCHIQ=1`.
+
+Ochiq paytda har kim tuza oladi: `/zakovat`, `/start zakovat` yoki Mini App bosh sahifasi.
 Mavzu tanlanadi, 5 tadan 30 tagacha savol yoziladi (2-4 variant), keyin
 zakovat kanalga joylanadi. Buning uchun bot o'sha kanalda admin bo'lib,
 «Xabar joylash» huquqiga ega bo'lishi, joylayotgan odam ham admin bo'lishi
