@@ -107,9 +107,18 @@ XUSH = (
     "Bu yerda savollarni siz tuzasiz, boshqalar javob beradi, kim ko'proq "
     "bilishini reyting ko'rsatadi.\n\n"
     "Do'stlik testi: yaqinlaringiz sizni qanchalik bilishini sinab ko'ring.\n"
-    "Zakovat: kanalingizda istalgan mavzuda viktorina o'tkazing.\n\n"
-    "Bo'limni tanlang:"
+    + ("Zakovat: kanalingizda istalgan mavzuda viktorina o'tkazing.\n\n"
+       "Bo'limni tanlang:" if sozlama.ZAKOVAT_OCHIQ else
+       "\nBoshlash uchun tugmani bosing:")
 )
+
+
+def _bolim_tugmalari():
+    """Botning odamlarga ochiq bo'limlari (har biri alohida qator)."""
+    qatorlar = [[_ilova_tugma("Do'stlik testi", "#yarat")]]
+    if sozlama.ZAKOVAT_OCHIQ:
+        qatorlar.append([_ilova_tugma("Zakovat", "#zakovat")])
+    return qatorlar
 
 
 # ======================================================================
@@ -133,15 +142,21 @@ async def cmd_start(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if arg == "zakovat":
         await cmd_zakovat(update, context)
         return
+    await _xush(update)
+
+
+async def _xush(update):
     await update.message.reply_text(
-        XUSH.format(ism=sozlama.ism_b(_ism(user))),
+        XUSH.format(ism=sozlama.ism_b(_ism(update.effective_user))),
         reply_markup=_klaviatura(
-            [_ilova_tugma("Do'stlik testi", "#yarat")],
-            [_ilova_tugma("Zakovat", "#zakovat")],
+            *_bolim_tugmalari(),
             [_ilova_tugma("Mening testlarim", "#mening")]))
 
 
 async def cmd_zakovat(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    if not sozlama.zakovat_mumkin(update.effective_user.id):
+        await _xush(update)
+        return
     await update.message.reply_text(
         "Zakovat: kanalingiz uchun viktorina.\n\n"
         "1. Mavzuni tanlaysiz va savollarni o'zingiz yozasiz (kamida 5 ta)\n"
@@ -234,12 +249,12 @@ async def cmd_yordam(update: Update, context: ContextTypes.DEFAULT_TYPE):
         "• 10 ta savolga o'zingiz haqingizda javob bering. Savolni "
         "almashtirish yoki o'zingiz yozish mumkin.\n"
         "• Tayyor testni do'stlaringizga yuboring. Kim yechsa, sizga xabar keladi.\n\n"
-        "Zakovat\n"
-        "• Mavzuni tanlang va savollarni o'zingiz yozing (kamida 5 ta).\n"
-        "• Zakovatni kanalingizga joylang yoki istalgan chatga yuboring.\n\n"
-        "Har kim bir marta yechadi, reyting o'zi yangilanadi.",
-        reply_markup=_klaviatura([_ilova_tugma("Do'stlik testi", "#yarat")],
-                                 [_ilova_tugma("Zakovat", "#zakovat")]))
+        + ("Zakovat\n"
+           "• Mavzuni tanlang va savollarni o'zingiz yozing (kamida 5 ta).\n"
+           "• Zakovatni kanalingizga joylang yoki istalgan chatga yuboring.\n\n"
+           if sozlama.ZAKOVAT_OCHIQ else "")
+        + "Har kim bir marta yechadi, reyting o'zi yangilanadi.",
+        reply_markup=_klaviatura(*_bolim_tugmalari()))
 
 
 # ======================================================================
@@ -605,7 +620,7 @@ class FoydalanuvchiNavbati(BaseUpdateProcessor):
 
 BUYRUQLAR = [
     BotCommand("start", "Bosh sahifa"),
-    BotCommand("zakovat", "Kanal uchun zakovat"),
+    *([BotCommand("zakovat", "Kanal uchun zakovat")] if sozlama.ZAKOVAT_OCHIQ else []),
     BotCommand("mening", "Mening testlarim"),
     BotCommand("yordam", "Qanday ishlaydi?"),
 ]

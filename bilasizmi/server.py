@@ -308,6 +308,8 @@ async def api_men(request):
         "bot": sozlama.BOT_NOMI,
         "savol_soni": SAVOL_SONI,
         "homiy": sozlama.HOMIY_KANAL,
+        "zakovat_ochiq": sozlama.ZAKOVAT_OCHIQ,
+        "zakovat_mumkin": sozlama.zakovat_mumkin(uid),
     })
 
 
@@ -334,6 +336,8 @@ async def api_yarat(request):
         return _xato("Test tuzish uchun avval kanallarga obuna bo'ling.", 403, "obuna")
     try:
         if data.get("tur") == "zakovat":
+            if not sozlama.zakovat_mumkin(uid):
+                raise baza.Xato("yopiq", zakovat.YOPIQ)
             kod = await _baza(baza.test_yarat, uid, data.get("ism"),
                               data.get("savollar"), tur="zakovat")
         else:
@@ -366,6 +370,7 @@ async def api_test(request):
         "homiy": sozlama.HOMIY_KANAL,
     }
     if egasimi:
+        javob["joylash"] = sozlama.zakovat_mumkin(uid)
         gifkarta.tayyorla(test)
         javob["natija"] = await _natija_bloki(test, uid, True)
         return _javob(javob)
