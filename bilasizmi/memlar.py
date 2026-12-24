@@ -17,12 +17,19 @@ Ikki manba:
 
 Mini App ro'yxatni /api/test javobidagi "memlar" maydonidan oladi,
 fayllarni esa /mem/... manzilidan.
+
+Trafik pulli, shuning uchun admin qo'shgan videolarning yengil nusxasi
+(288px, bir necha baravar kichik) orqa fonda yasalib, DATA_DIR/memlar/y/ ga
+yoziladi va Mini App'ga o'sha beriladi. Asl fayl q/ da qoladi: nusxa hali
+tayyor bo'lmasa yoki yasalmasa, u ishlatiladi.
 """
 
 import json
 import logging
 import os
 import re
+import shutil
+import subprocess
 import threading
 
 log = logging.getLogger(__name__)
@@ -39,7 +46,12 @@ TUR_MIME = {".mp4": "video/mp4", ".webm": "video/webm", ".webp": "image/webp",
             ".gif": "image/gif", ".png": "image/png", ".jpg": "image/jpeg"}
 MAKS_HAJM = 10 * 1024 * 1024
 
+YENGIL_DIR = os.path.join(QOLDA_DIR, "y")
+YENGIL_VERSIYA = "1"     # siqish sozlamasi o'zgarsa oshiring: qaytadan yasaladi
+YENGIL_VAQT = 120        # bitta faylni siqishga ketadigan eng ko'p soniya
+
 _qulf = threading.Lock()
+_siqish_qulfi = threading.Lock()   # bir vaqtda bitta ffmpeg
 
 
 # ----------------------------------------------------------------------
@@ -74,6 +86,18 @@ def _element(yol, stiker=False):
             "w": ken == ".webm", "s": stiker}
 
 
+def _yengil_nomi(nom):
+    asos, ken = os.path.splitext(nom)
+    return f"{asos}.{YENGIL_VERSIYA}{ken}"
+
+
+def _manzil(nom):
+    """Admin qo'shgan mem uchun /mem/ dan keyingi yo'l: yengil nusxasi
+    tayyor bo'lsa o'sha, bo'lmasa asl fayl."""
+    y = _yengil_nomi(nom)
+    return "y/" + y if os.path.isfile(os.path.join(YENGIL_DIR, y)) else "q/" + nom
+
+
 def elementlar(tur, data=None):
     """Bitta guruhdagi memlar, tartib bilan (Mini App ham, admin ko'rish
     oynasi ham shu tartibni ishlatadi). Har biri: {key, fayl, k, + _element}.
@@ -99,7 +123,7 @@ def elementlar(tur, data=None):
     for fid, m in data.items():
         if fid == REPO_KALIT or m.get("tur") != tur:
             continue
-        e = _element("q/" + m["f"], m.get("k") == "stiker")
+        e = _element(_manzil(m["f"]), m.get("k") == "stiker")
         e.update(key=fid, fayl=os.path.join(QOLDA_DIR, "q", m["f"]), k=m.get("k", "gif"))
         natija.append(e)
     return natija
@@ -127,7 +151,7 @@ def fayl_yoli(yol):
     ken = os.path.splitext(yol)[1].lower()
     if ken not in TUR_MIME:
         return None, None
-    if yol.startswith("q/"):
+    if yol.startswith(("q/", "y/")):
         asos = QOLDA_DIR
     elif yol.split("/")[0] in TURLAR:
         asos = REPO_DIR
@@ -137,6 +161,65 @@ def fayl_yoli(yol):
     if not toliq.startswith(os.path.realpath(asos) + os.sep) or not os.path.isfile(toliq):
         return None, None
     return toliq, TUR_MIME[ken]
+
+
+# ----------------------------------------------------------------------
+# Yengil nusxalar
+# ----------------------------------------------------------------------
+_OLCHAM = "scale={0}:{0}:force_original_aspect_ratio=decrease:force_divisible_by=2"
+
+
+def _siq(kirish, chiqish):
+    """Bitta videoni siqadi. Xato bo'lsa — istisno."""
+    import imageio_ffmpeg
+    ken = os.path.splitext(kirish)[1].lower()
+    vaqtincha = chiqish + ".tmp" + ken
+    if ken == ".webm":       # stiker: VP9, shaffof foni saqlanadi
+        oldin = ["-c:v", "libvpx-vp9"]
+        kodek = ["-vf", "fps=20," + _OLCHAM.format(288),
+                 "-c:v", "libvpx-vp9", "-pix_fmt", "yuva420p", "-crf", "45",
+                 "-b:v", "0", "-auto-alt-ref", "0", "-cpu-used", "2", "-an"]
+    else:
+        oldin = []
+        kodek = ["-vf", _OLCHAM.format("'min(480,max(iw,ih))'"),
+                 "-c:v", "libx264", "-pix_fmt", "yuv420p", "-crf", "30",
+                 "-c:a", "aac", "-b:a", "64k", "-movflags", "+faststart"]
+    try:
+        subprocess.run([imageio_ffmpeg.get_ffmpeg_exe(), "-v", "error", "-y", *oldin,
+                        "-i", kirish, *kodek, "-threads", "2", vaqtincha],
+                       check=True, timeout=YENGIL_VAQT, stdin=subprocess.DEVNULL,
+                       stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        # Foydasi bo'lmasa aslini olamiz: har safar qayta urinib o'tirmaymiz
+        if os.path.getsize(vaqtincha) >= os.path.getsize(kirish) * .9:
+            shutil.copyfile(kirish, vaqtincha)
+        os.replace(vaqtincha, chiqish)
+    finally:
+        if os.path.exists(vaqtincha):
+            os.remove(vaqtincha)
+
+
+def yengillat():
+    """Yengil nusxasi yo'q hamma videolarni navbat bilan siqadi (sekin ish:
+    alohida oqimda chaqiring). Bot ishga tushganda va mem qo'shilganda."""
+    with _siqish_qulfi:
+        os.makedirs(YENGIL_DIR, exist_ok=True)
+        kerak = {_yengil_nomi(m["f"]): (fid, m["f"]) for fid, m in _qolda().items()
+                 if fid != REPO_KALIT and m["f"].endswith((".webm", ".mp4"))}
+        for nom in os.listdir(YENGIL_DIR):     # eski versiya va chala qolganlar
+            if nom not in kerak:
+                os.remove(os.path.join(YENGIL_DIR, nom))
+        for nom, (fid, asl) in kerak.items():
+            kirish, chiqish = os.path.join(QOLDA_DIR, "q", asl), os.path.join(YENGIL_DIR, nom)
+            if os.path.isfile(chiqish) or not os.path.isfile(kirish):
+                continue
+            try:
+                _siq(kirish, chiqish)
+                log.info("Mem siqildi: %s, %d -> %d KB", asl,
+                         os.path.getsize(kirish) // 1024, os.path.getsize(chiqish) // 1024)
+            except Exception as e:
+                log.warning("Mem siqilmadi (%s): %s", asl, e)
+            if qayerda(fid) is None and os.path.exists(chiqish):
+                os.remove(chiqish)             # siqilayotganda o'chirib yuborilgan
 
 
 # ----------------------------------------------------------------------
@@ -193,6 +276,10 @@ def kochir(fid, tur):
     return True
 
 
+def fonda_yengillat():
+    threading.Thread(target=yengillat, name="mem-siqish", daemon=True).start()
+
+
 async def qosh(bot, m, tur):
     """m — xabardan() natijasi. Faylni yuklab, guruhga qo'shadi."""
     if tur not in TURLAR:
@@ -217,6 +304,7 @@ async def qosh(bot, m, tur):
         data = _qolda()
         data[m["id"]] = {"f": fnom, "tur": tur, "k": m["k"]}
         _saqla(data)
+    fonda_yengillat()
 
 
 def ochir(fid):
@@ -237,8 +325,10 @@ def ochir(fid):
         if m is None:
             return False
         _saqla(data)
-    try:
-        os.remove(os.path.join(QOLDA_DIR, "q", m["f"]))
-    except OSError:
-        pass
+    for yol in (os.path.join(QOLDA_DIR, "q", m["f"]),
+                os.path.join(YENGIL_DIR, _yengil_nomi(m["f"]))):
+        try:
+            os.remove(yol)
+        except OSError:
+            pass
     return True
