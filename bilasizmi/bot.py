@@ -645,6 +645,7 @@ async def post_init(app: Application):
     men = await app.bot.get_me()
     sozlama.BOT_NOMI = men.username
     await server.ishga_tushir(app)
+    memlar.fonda_yengillat()
     url = sozlama.webapp_url()
     try:
         if url:

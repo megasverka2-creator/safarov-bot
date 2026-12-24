@@ -115,3 +115,7 @@ almashtirish yoki o'chirish mumkin. `/memlar` da guruhni bosib, hamma memlarni
 saqlanadi. Animatsion `.tgs` stikerlar brauzerda o'ynamaydi; video (`.webm`)
 stikerlar webm'ni o'ynata olmaydigan telefonlarda ko'rsatilmaydi, shuning
 uchun GIF yoki oddiy stiker ishonchliroq.
+
+Admin qo'shgan video va GIFlarning yengil nusxasi (288px, bir necha baravar kichik)
+orqa fonda yasaladi va `DATA_DIR/memlar/y/` da turadi: Mini App shuni yuklaydi,
+Railway trafigi kamayadi. Asl fayl o'zgarmaydi.
