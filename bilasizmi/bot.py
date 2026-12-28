@@ -8,7 +8,8 @@ ichida (index.html); chatda faqat kirish eshigi va bildirishnomalar.
 
 TUZILISH
   bot.py       — Telegram: /start, havolalar, inline ulashish, admin buyruqlari
-  server.py    — Mini App sahifasi va API (shu jarayonda, shu halqada)
+  server.py    — Mini App sahifasi va API (alohida jarayonda)
+  olchov.py    — Telegram ulanishlari sozlamasi va tezlik jurnali
   baza.py      — SQLite; javoblar faqat serverda tekshiriladi
   savollar.py  — savollar banki
   kartalar.py  — ulashiladigan rasmlar
@@ -61,6 +62,7 @@ import kanal
 import gifkarta
 import kartalar
 import memlar
+import olchov
 import server
 import sozlama
 import tarqatma
@@ -640,11 +642,22 @@ ADMIN_BUYRUQLAR = BUYRUQLAR + [
 ]
 
 
+_fonda = []      # server va o'lchov: bot to'xtaganda birga to'xtaydi
+
+
+async def post_shutdown(app: Application):
+    for ish in _fonda:
+        ish.cancel()
+    await asyncio.gather(*_fonda, return_exceptions=True)
+
+
 async def post_init(app: Application):
     await asyncio.to_thread(baza.init)
     men = await app.bot.get_me()
     sozlama.BOT_NOMI = men.username
-    await server.ishga_tushir(app)
+    _fonda.append(asyncio.create_task(server.boqish(men.username)))
+    _fonda.append(asyncio.create_task(olchov.kuzat(
+        "bot", lambda: f"navbatda {app.update_queue.qsize()} ta xabar")))
     memlar.fonda_yengillat()
     url = sozlama.webapp_url()
     try:
@@ -712,7 +725,6 @@ async def _majburiy_qosh(xabar, bot, ref):
         await xabar.reply_text(e.matn)
         return
     await _baza(baza.kanal_qosh, k["chat_id"], k["username"], k["nomi"], k["havola"])
-    server.kanallarni_yangila()
     await xabar.reply_text(
         f"«{k['nomi']}» majburiy kanallarga qo'shildi.\n"
         "Endi test tuzish uchun shu kanalga obuna so'raladi.\n\n"
@@ -742,7 +754,6 @@ async def on_kanal_tugma(update: Update, context: ContextTypes.DEFAULT_TYPE):
         return await q.answer()
     if qism[0] == "kch":
         await _baza(baza.kanal_ochir, chat_id)
-        server.kanallarni_yangila()
         await q.answer("O'chirildi")
         return await _kanallar_royxati(q.message, tahrir=True)
     await q.answer()
@@ -972,7 +983,8 @@ def main():
         raise SystemExit("BOT_TOKEN berilmagan (Railway → Variables).")
     app = (Application.builder().token(sozlama.TOKEN)
            .concurrent_updates(FoydalanuvchiNavbati())
-           .post_init(post_init).post_shutdown(server.toxtat).build())
+           .request(olchov.sorov())
+           .post_init(post_init).post_shutdown(post_shutdown).build())
     app.add_handler(CommandHandler("start", cmd_start))
     app.add_handler(CommandHandler("mening", cmd_mening))
     app.add_handler(CommandHandler("zakovat", cmd_zakovat))

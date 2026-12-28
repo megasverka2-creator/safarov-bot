@@ -35,8 +35,10 @@ ORALIQ = 0.05            # soniyasiga 20 ta xabar (Telegram chegarasi ~30)
 PARALLEL = 40            # Telegram javobini kutmasdan shuncha xabar birga ketadi
 HOLAT_ORALIGI = 15       # har necha soniyada holat xabari yangilanadi
 HISOBOT_ORALIGI = 60     # har necha soniyada tezlik jurnalga yoziladi
+YOZISH_ORALIGI = 1       # yetganlar bazaga to'plab, soniyada bir marta yoziladi
 
 _ish = {"vazifa": None, "toxta": False, "pauza": 0}
+_yetgan, _bloklagan = [], []     # hali bazaga yozilmaganlar: (uid, raqam) va uid
 _olchov = {"soni": 0, "yuborish": 0.0, "baza": 0.0, "cheklov": 0, "kechikdi": 0}
 
 
@@ -150,7 +152,7 @@ async def _bittaga(bot, uid, t, tugma):
             _ish["pauza"] = max(_ish["pauza"], time.monotonic() + kutish_vaqti(e))
             await _pauza()
         except Forbidden:
-            await asyncio.to_thread(baza.bloklagan, uid)
+            _bloklagan.append(uid)
             return 0
         except BadRequest as e:
             if "to copy not found" in str(e).lower():
@@ -175,11 +177,35 @@ async def _bittaga(bot, uid, t, tugma):
     return None
 
 
+async def _bazaga_yoz(tid):
+    """To'planganlarni bitta tranzaksiyada yozadi. Baza band bo'lsa ular
+    ro'yxatda qoladi va keyingi safar yoziladi. Qaytadi: hammasi yozildimi."""
+    yetgan, bloklagan = _yetgan[:], _bloklagan[:]
+    if not yetgan and not bloklagan:
+        return True
+    t = time.monotonic()
+    try:
+        await asyncio.to_thread(baza.tarqatma_yetdi, tid, yetgan, bloklagan)
+    except Exception as e:
+        log.warning("Tarqatma: bazaga yozilmadi, qayta urinamiz: %s", e)
+        return False
+    finally:
+        _olchov["baza"] = max(_olchov["baza"], time.monotonic() - t)
+    del _yetgan[:len(yetgan)], _bloklagan[:len(bloklagan)]
+    return True
+
+
+async def _yozib_tur(tid):
+    while True:
+        await asyncio.sleep(YOZISH_ORALIGI)
+        await _bazaga_yoz(tid)
+
+
 def _tezlik_yoz(otdi):
     n = max(_olchov["soni"], 1)
-    log.info("Tarqatma tezligi: %.1f/s, Telegram javobi %.2f s, baza %.3f s, "
+    log.info("Tarqatma tezligi: %.1f/s, Telegram javobi %.2f s, bazaga yozish ko'pi bilan %.2f s, "
              "cheklov %d, kechikdi %d", _olchov["soni"] / otdi, _olchov["yuborish"] / n,
-             _olchov["baza"] / n, _olchov["cheklov"], _olchov["kechikdi"])
+             _olchov["baza"], _olchov["cheklov"], _olchov["kechikdi"])
     _olchov.update(soni=0, yuborish=0.0, baza=0.0, cheklov=0, kechikdi=0)
 
 
@@ -201,10 +227,9 @@ async def _yubor(bot, xabar, tid):
             if raqam is None:
                 tashlangan += 1
             else:
-                await asyncio.to_thread(baza.tarqatma_yetdi, tid, uid, raqam)
+                _yetgan.append((uid, raqam))
             _olchov["soni"] += 1
             _olchov["yuborish"] += t1 - t0
-            _olchov["baza"] += time.monotonic() - t1
         except ManbaYoq:
             sabab = "Tarqatilayotgan xabar o'chirilgan, yuborish to'xtadi."
         finally:
@@ -215,6 +240,7 @@ async def _yubor(bot, xabar, tid):
         ishlar.add(ish)
         ish.add_done_callback(ishlar.discard)
 
+    yozuvchi = asyncio.create_task(_yozib_tur(tid))
     hisobot = time.monotonic()
     for i, uid in enumerate(royxat):
         await navbat.acquire()
@@ -232,6 +258,13 @@ async def _yubor(bot, xabar, tid):
             _tezlik_yoz(otdi)
         await asyncio.sleep(ORALIQ)
     await asyncio.gather(*ishlar, return_exceptions=True)
+    # qolganlarini yozamiz (yarim yozilgani ikki marta yozilsa ham zarar yo'q)
+    yozuvchi.cancel()
+    await asyncio.gather(yozuvchi, return_exceptions=True)
+    for _ in range(20):
+        if await _bazaga_yoz(tid):
+            break
+        await asyncio.sleep(2)
     if tashlangan and not sabab:
         sabab = f"Tarmoq xatosi sabab {tashlangan} kishiga yuborilmadi."
     yetdi, yetmadi = await asyncio.to_thread(baza.tarqatma_hisobi, tid)
