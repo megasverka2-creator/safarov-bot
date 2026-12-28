@@ -15,7 +15,7 @@ rasmlar/zakovat_*.mp4. G'ildirak aylanib, mavzuga mos belgida to'xtaydi
 topiladi (_BELGILAR), topilmasa "?" (zakovat_soroq.mp4). Savollar soni
 turlicha bo'lgani uchun tepadagi yozuv ham shu yerda chiziladi.
 
-GIF orqa fonda, navbat bilan (bir vaqtda bitta), ALOHIDA JARAYONDA yasaladi:
+GIF orqa fonda, navbat bilan (PARALLEL tadan), ALOHIDA JARAYONLARDA yasaladi:
 kadr chizish botni sekinlashtirmaydi. Fayllar vaqtinchalik papkada turadi,
 volume'dagi baza joyini egallamaydi. Tayyor bo'lmasa yoki
 xato chiqsa, chaqiruvchi odatdagi rasm-kartani ishlatadi.
@@ -54,6 +54,7 @@ OLCHAM = 640
 FPS, KADRLAR, DAVOMIYLIK = 25, 160, 7
 MAKS_FAYL = 400          # keshda shuncha GIF qoladi (har biri ~0,35 MB)
 MAKS_NAVBAT = 40
+PARALLEL = 4             # bir vaqtda shuncha GIF (har biri ~2 soniya, 1-2 yadro)
 VAQT_CHEGARASI = 60
 
 # Matn joyi 1080 lik dizayn koordinatalarida
@@ -85,7 +86,7 @@ _BELGI_QISQA = 4
 
 _navbat = {}             # kalit -> asyncio.Task
 _qulf = None
-_yasovchi = None         # GIF chizadigan alohida jarayon
+_yasovchi = None         # GIF chizadigan alohida jarayonlar
 _file_id = {}            # kalit -> Telegram file_id (qayta yuklamaslik uchun)
 
 
@@ -342,18 +343,20 @@ async def _alohida_yasa(test, yol):
     global _yasovchi
     if _yasovchi is None:
         _yasovchi = ProcessPoolExecutor(
-            1, mp_context=multiprocessing.get_context("spawn"))
+            PARALLEL, mp_context=multiprocessing.get_context("spawn"))
+    hovuz = _yasovchi
     try:
-        await asyncio.get_running_loop().run_in_executor(_yasovchi, yasa, test, yol)
+        await asyncio.get_running_loop().run_in_executor(hovuz, yasa, test, yol)
     except BrokenProcessPool:
-        _yasovchi = None        # jarayon o'lgan: keyingi GIF yangisini ochadi
+        if _yasovchi is hovuz:
+            _yasovchi = None        # jarayon o'lgan: keyingi GIF yangisini ochadi
         raise
 
 
 async def _ishla(k, test):
     global _qulf
     if _qulf is None:
-        _qulf = asyncio.Lock()
+        _qulf = asyncio.Semaphore(PARALLEL)
     try:
         async with _qulf:
             os.makedirs(KESH, exist_ok=True)
