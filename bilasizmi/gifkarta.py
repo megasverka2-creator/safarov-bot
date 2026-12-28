@@ -15,21 +15,26 @@ rasmlar/zakovat_*.mp4. G'ildirak aylanib, mavzuga mos belgida to'xtaydi
 topiladi (_BELGILAR), topilmasa "?" (zakovat_soroq.mp4). Savollar soni
 turlicha bo'lgani uchun tepadagi yozuv ham shu yerda chiziladi.
 
-GIF orqa fonda, navbat bilan (bir vaqtda bitta) yasaladi va vaqtinchalik
-papkada turadi: volume'dagi baza joyini egallamaydi. Tayyor bo'lmasa yoki
+GIF orqa fonda, navbat bilan (bir vaqtda bitta), ALOHIDA JARAYONDA yasaladi:
+kadr chizish botni sekinlashtirmaydi. Fayllar vaqtinchalik papkada turadi,
+volume'dagi baza joyini egallamaydi. Tayyor bo'lmasa yoki
 xato chiqsa, chaqiruvchi odatdagi rasm-kartani ishlatadi.
 """
 
 import asyncio
+import contextlib
 import functools
 import hashlib
 import logging
 import math
+import multiprocessing
 import os
 import re
 import subprocess
 import tempfile
 import threading
+from concurrent.futures import ProcessPoolExecutor
+from concurrent.futures.process import BrokenProcessPool
 
 from PIL import Image, ImageDraw
 from telegram import InlineQueryResultMpeg4Gif
@@ -80,6 +85,7 @@ _BELGI_QISQA = 4
 
 _navbat = {}             # kalit -> asyncio.Task
 _qulf = None
+_yasovchi = None         # GIF chizadigan alohida jarayon
 _file_id = {}            # kalit -> Telegram file_id (qayta yuklamaslik uchun)
 
 
@@ -261,7 +267,8 @@ def yasa(test, chiqish):
     else:
         matn = _Matn(test["ism"])
     w, h = matn.olcham
-    vaqtincha = chiqish + ".tmp.mp4"
+    # bot va server bir xil GIF'ni birga yasab qolsa, fayllari aralashmasin
+    vaqtincha = f"{chiqish}.{os.getpid()}.tmp.mp4"
     jarayon = subprocess.Popen(
         [_ffmpeg(), "-v", "error", "-y", "-i", _asos(test),
          "-f", "rawvideo", "-pix_fmt", "rgba", "-s", f"{w}x{h}",
@@ -295,10 +302,14 @@ def yasa(test, chiqish):
 
 def _tozala():
     """Eng uzoq ishlatilmagan GIFlarni o'chiradi."""
-    fayllar = [e for e in os.scandir(KESH) if e.name.endswith(".mp4")]
-    fayllar.sort(key=lambda e: e.stat().st_mtime, reverse=True)
-    for e in fayllar[MAKS_FAYL:]:
-        os.remove(e.path)
+    fayllar = []
+    for e in os.scandir(KESH):
+        if e.name.endswith(".mp4") and not e.name.endswith(".tmp.mp4"):
+            with contextlib.suppress(FileNotFoundError):    # boshqa jarayon o'chirgan
+                fayllar.append((e.stat().st_mtime, e.path))
+    for _, yol in sorted(fayllar, reverse=True)[MAKS_FAYL:]:
+        with contextlib.suppress(FileNotFoundError):
+            os.remove(yol)
 
 
 # ======================================================================
@@ -327,6 +338,18 @@ def tayyor(test):
         return None
 
 
+async def _alohida_yasa(test, yol):
+    global _yasovchi
+    if _yasovchi is None:
+        _yasovchi = ProcessPoolExecutor(
+            1, mp_context=multiprocessing.get_context("spawn"))
+    try:
+        await asyncio.get_running_loop().run_in_executor(_yasovchi, yasa, test, yol)
+    except BrokenProcessPool:
+        _yasovchi = None        # jarayon o'lgan: keyingi GIF yangisini ochadi
+        raise
+
+
 async def _ishla(k, test):
     global _qulf
     if _qulf is None:
@@ -334,7 +357,7 @@ async def _ishla(k, test):
     try:
         async with _qulf:
             os.makedirs(KESH, exist_ok=True)
-            await asyncio.to_thread(yasa, test, _yol(k))
+            await _alohida_yasa(test, _yol(k))
             await asyncio.to_thread(_tozala)
     except Exception as e:
         log.warning("GIF yasalmadi: %s", e)

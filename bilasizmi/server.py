@@ -2,9 +2,11 @@
 """
 SERVER — Mini App (index.html), uning API'si va ulashish rasmlari.
 
-Bot bilan BITTA jarayonda, bitta asyncio halqasida ishlaydi (bot.py
-post_init ichida ishga tushiradi). Baza ishlari asyncio.to_thread orqali
-— server ham, bot ham hech qachon qotmaydi.
+ALOHIDA JARAYONDA ishlaydi (python server.py): bot.py uni boqish() bilan
+ochadi va o'chib qolsa qayta ishga tushiradi. O'z asyncio halqasi va Telegram
+ulanishlari bor, shuning uchun Mini App'dagi yuklama botning javoblarini
+sekinlashtirmaydi. Baza ishlari asyncio.to_thread orqali.
+bot.py bu moduldagi matn va rasm yordamchilarini ham ishlatadi.
 
 XAVFSIZLIK
   * Har /api/ so'rovida Telegram initData imzosi tekshiriladi (bot tokeni
@@ -21,13 +23,15 @@ import hmac
 import json
 import logging
 import os
+import signal
+import sys
 import time
 import uuid
 from collections import OrderedDict, defaultdict, deque
 from urllib.parse import parse_qsl, quote
 
 from aiohttp import web
-from telegram import (InlineKeyboardButton, InlineKeyboardMarkup,
+from telegram import (Bot, InlineKeyboardButton, InlineKeyboardMarkup,
                       InlineQueryResultPhoto, WebAppInfo)
 from telegram.error import BadRequest, Forbidden, NetworkError, TimedOut
 
@@ -36,17 +40,19 @@ import gifkarta
 import kanal
 import kartalar
 import memlar
+import olchov
 import sozlama
 import zakovat
 from savollar import SAVOL_SONI, bank_json
 
-log = logging.getLogger(__name__)
+log = logging.getLogger("server")
 
 ILDIZ = os.path.dirname(os.path.abspath(__file__))
 INDEX = os.path.join(ILDIZ, "index.html")
 
-_app = None            # python-telegram-bot Application
-_runner = None
+_app = None            # _Ilova: .bot shu jarayonning Telegram mijozi
+SEKIN_SONIYA = 3       # shundan uzoq so'rovlar jurnalga yoziladi
+_http = {"soni": 0, "sekin": 0, "eng_kop": 0.0}
 
 
 # ======================================================================
@@ -124,10 +130,19 @@ def _chegara_ok(uid, tur):
     if len(q) >= necha:
         return False
     q.append(hozir)
-    if len(_sorovlar) > 20000:          # xotira cheksiz o'smasin
-        for k in [k for k, v in _sorovlar.items() if not v][:10000]:
-            _sorovlar.pop(k, None)
     return True
+
+
+def _eskilarni_tozala():
+    """Bir daqiqadan beri so'rov yubormaganlarni unutamiz (daqiqada bir
+    marta, har so'rovda emas: ro'yxat katta bo'lsa halqani ushlab qolardi)."""
+    hozir = time.monotonic()
+    for (uid, tur), q in list(_sorovlar.items()):
+        if not q or hozir - q[-1] > CHEGARALAR[tur][1]:
+            del _sorovlar[(uid, tur)]
+    for lugat in (_obuna_kesh, _obuna_vaqti):
+        for k in [k for k, v in lugat.items() if v < hozir]:
+            del lugat[k]
 
 
 def _sekin():
@@ -179,23 +194,26 @@ async def _natija_bloki(test, uid, egasimi):
 # Kanallarni admin botning o'zida boshqaradi: /kanallar, /kanal_qosh
 # ======================================================================
 OBUNA_KESH_SEK = 600            # obuna bo'lganni 10 daqiqa qayta so'ramaymiz
+OBUNA_YANGI_SEK = 60            # "yangila" bo'lsa ham shu ichida qayta so'ramaymiz
+OBUNA_KUTISH_SEK = 10           # Telegram javobini ko'pi bilan shuncha kutamiz
+KANAL_KESH_SEK = 15             # kanallarni bot jarayoni o'zgartiradi
 _obuna_kesh = {}                # (uid, chat_id) -> muddat (faqat obunachilar)
-_kanal_kesh = {"royxat": None}
+_obuna_vaqti = {}               # shu kesh, lekin "yangila" uchun qisqa muddat
+_kanal_kesh = {"royxat": None, "muddat": 0}
 _ogohlantirilgan = set()        # xatosi adminga aytilgan kanallar
 AZO_HOLATLARI = ("member", "administrator", "creator")
 
 
 async def kanallar():
-    if _kanal_kesh["royxat"] is None:
-        _kanal_kesh["royxat"] = await _baza(baza.kanallar)
-    return _kanal_kesh["royxat"]
-
-
-def kanallarni_yangila():
-    """bot.py kanal qo'shganda/o'chirganda chaqiradi."""
-    _kanal_kesh["royxat"] = None
-    _obuna_kesh.clear()
-    _ogohlantirilgan.clear()
+    if _kanal_kesh["muddat"] < time.monotonic():
+        _kanal_kesh["muddat"] = time.monotonic() + KANAL_KESH_SEK
+        yangi = await _baza(baza.kanallar)
+        if yangi != _kanal_kesh["royxat"]:
+            _obuna_kesh.clear()
+            _obuna_vaqti.clear()
+            _ogohlantirilgan.clear()
+        _kanal_kesh["royxat"] = yangi
+    return _kanal_kesh["royxat"] or []
 
 
 async def _adminni_ogohlantir(k, xato):
@@ -220,7 +238,7 @@ FOYDALANUVCHI_XATOLARI = ("participant_id_invalid", "user not found",
 async def _azomi(k, uid, yangila):
     hozir = time.monotonic()
     kalit = (uid, k["chat_id"])
-    if not yangila and _obuna_kesh.get(kalit, 0) > hozir:
+    if (_obuna_vaqti if yangila else _obuna_kesh).get(kalit, 0) > hozir:
         return True
     a = xato = None
     for urinish in range(2):
@@ -260,12 +278,22 @@ async def _azomi(k, uid, yangila):
     ok = a.status in AZO_HOLATLARI or (a.status == "restricted"
                                        and getattr(a, "is_member", False))
     if ok:
-        if len(_obuna_kesh) > 100000:
-            _obuna_kesh.clear()
         _obuna_kesh[kalit] = hozir + OBUNA_KESH_SEK
+        _obuna_vaqti[kalit] = hozir + OBUNA_YANGI_SEK
     else:
         _obuna_kesh.pop(kalit, None)
+        _obuna_vaqti.pop(kalit, None)
     return ok
+
+
+async def _azomi_tez(k, uid, yangila):
+    """Telegram sekin bo'lsa odam kutib qolmasin: tarmoq xatosidagi kabi
+    o'tkazamiz (keshga yozilmaydi)."""
+    try:
+        return await asyncio.wait_for(_azomi(k, uid, yangila), OBUNA_KUTISH_SEK)
+    except asyncio.TimeoutError:
+        log.warning("Obuna tekshiruvi %d soniyada tugamadi (%s)", OBUNA_KUTISH_SEK, k["nomi"])
+        return True
 
 
 async def obuna_holati(uid, yangila=False):
@@ -273,7 +301,7 @@ async def obuna_holati(uid, yangila=False):
     royxat = await kanallar()
     if not royxat or _app is None:
         return []
-    natija = await asyncio.gather(*(_azomi(k, uid, yangila) for k in royxat))
+    natija = await asyncio.gather(*(_azomi_tez(k, uid, yangila) for k in royxat))
     return [{"nomi": k["nomi"], "havola": k["havola"], "obuna": ok}
             for k, ok in zip(royxat, natija)]
 
@@ -330,8 +358,8 @@ async def api_yarat(request):
         data = await request.json()
     except Exception:
         return _xato("So'rov noto'g'ri")
-    # Test saqlanayotgan paytda obuna keshsiz, Telegram'dan qayta tekshiriladi:
-    # kanaldan chiqib ketgan odam keshdagi eski natija bilan test tuza olmaydi.
+    # Test saqlanayotgan paytda obuna qayta tekshiriladi (ko'pi bilan bir
+    # daqiqalik natija bilan): kanaldan chiqib ketgan odam test tuza olmaydi.
     if not await obuna_bormi(uid, yangila=True):
         return _xato("Test tuzish uchun avval kanallarga obuna bo'ling.", 403, "obuna")
     try:
@@ -599,8 +627,10 @@ async def chaqiriq_yubor(bot, uid):
     tugma = InlineKeyboardMarkup([[InlineKeyboardButton(
         "O'z testimni tuzish", web_app=WebAppInfo(f"{url}#yarat"))]])
     try:
-        await bot.send_photo(uid, _chaqiriq_rasm, caption=CHAQIRIQ_MATN,
-                             reply_markup=tugma)
+        xabar = await bot.send_photo(uid, _chaqiriq_rasm, caption=CHAQIRIQ_MATN,
+                                     reply_markup=tugma)
+        if xabar.photo:         # keyingi safar rasm qayta yuklanmaydi
+            _chaqiriq_rasm = xabar.photo[-1].file_id
     except Exception as e:
         # foydalanuvchi botni ishga tushirmagan yoki bloklagan bo'lishi mumkin
         log.info("Chaqiriq ketmadi (%s): %s", uid, e)
@@ -775,6 +805,28 @@ async def salomatlik(request):
 
 
 @web.middleware
+async def olchagich(request, handler):
+    """Har so'rov emas, faqat sekinlari jurnalga chiqadi."""
+    t = time.monotonic()
+    try:
+        return await handler(request)
+    finally:
+        otdi = time.monotonic() - t
+        _http["soni"] += 1
+        _http["eng_kop"] = max(_http["eng_kop"], otdi)
+        if otdi > SEKIN_SONIYA:
+            _http["sekin"] += 1
+            log.info("Sekin so'rov: %s %.1f s", "/".join(request.path.split("/")[:3]), otdi)
+
+
+def _http_hisobi():
+    matn = (f"Mini App {_http['soni']} ta so'rov, sekini {_http['sekin']}, "
+            f"eng ko'p {_http['eng_kop']:.1f} s")
+    _http.update(soni=0, sekin=0, eng_kop=0.0)
+    return matn
+
+
+@web.middleware
 async def himoya(request, handler):
     if request.path.startswith("/api/"):
         kim = _kim(request)
@@ -799,7 +851,7 @@ async def himoya(request, handler):
 
 
 def ilova():
-    s = web.Application(middlewares=[himoya], client_max_size=256 * 1024)
+    s = web.Application(middlewares=[olchagich, himoya], client_max_size=256 * 1024)
     s.router.add_get("/", sahifa)
     s.router.add_get("/index.html", sahifa)
     s.router.add_get("/salomatlik", salomatlik)
@@ -823,16 +875,75 @@ def ilova():
     return s
 
 
-async def ishga_tushir(app=None):
-    global _app, _runner
-    _app = app
-    _runner = web.AppRunner(ilova())
-    await _runner.setup()
-    await web.TCPSite(_runner, "0.0.0.0", sozlama.PORT).start()
+# ======================================================================
+# ALOHIDA JARAYON
+# ======================================================================
+async def boqish(bot_nomi):
+    """bot.py da fonda ishlaydi: serverni ochadi, o'chib qolsa qayta ochadi."""
+    muhit = {**os.environ, "BOT_USERNAME": bot_nomi}
+    while True:
+        jarayon = None
+        try:
+            jarayon = await asyncio.create_subprocess_exec(
+                sys.executable, os.path.abspath(__file__), env=muhit)
+            kod = await jarayon.wait()
+            log.error("Mini App serveri o'chib qoldi (kod %s), qayta ochilmoqda", kod)
+        except asyncio.CancelledError:
+            if jarayon is not None and jarayon.returncode is None:
+                jarayon.terminate()
+                await jarayon.wait()
+            raise
+        except Exception as e:
+            log.error("Mini App serveri ochilmadi: %s", e)
+        await asyncio.sleep(2)
+
+
+class _Ilova:
+    def __init__(self, bot):
+        self.bot = bot
+
+
+async def _tozalab_tur():
+    while True:
+        await asyncio.sleep(60)
+        _eskilarni_tozala()
+
+
+async def _asosiy():
+    global _app
+    toxta = asyncio.Event()
+    asyncio.get_running_loop().add_signal_handler(signal.SIGTERM, toxta.set)
+    ota = os.getppid()
+    bot = Bot(sozlama.TOKEN, request=olchov.sorov())
+    while True:
+        try:
+            await bot.initialize()
+            break
+        except NetworkError as e:
+            log.warning("Telegram'ga ulanib bo'lmadi, qayta urinamiz: %s", e)
+            await asyncio.sleep(2)
+    _app = _Ilova(bot)
+    fonda = [asyncio.create_task(_tozalab_tur()),
+             asyncio.create_task(olchov.kuzat("Mini App", _http_hisobi))]
+    runner = web.AppRunner(ilova(), access_log=None)
+    await runner.setup()
+    await web.TCPSite(runner, "0.0.0.0", sozlama.PORT).start()
     log.info("Mini App serveri: port %s, manzil %s", sozlama.PORT,
              sozlama.webapp_url() or "(WEBAPP_URL yo'q!)")
+    # Bot jarayoni o'chsa, server ham to'xtaydi (port band bo'lib qolmasin)
+    while not toxta.is_set() and os.getppid() == ota:
+        try:
+            await asyncio.wait_for(toxta.wait(), 1)
+        except asyncio.TimeoutError:
+            pass
+    for ish in fonda:
+        ish.cancel()
+    await runner.cleanup()
+    await bot.shutdown()
 
 
-async def toxtat(app=None):
-    if _runner is not None:
-        await _runner.cleanup()
+if __name__ == "__main__":
+    logging.basicConfig(format="%(asctime)s %(levelname)s %(name)s: %(message)s",
+                        level=logging.INFO)
+    logging.getLogger("httpx").setLevel(logging.WARNING)
+    asyncio.run(_asosiy())

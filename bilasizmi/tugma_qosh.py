@@ -134,7 +134,7 @@ async def _yur(bot, xabar, tid, chegara):
         uid = await _keyingi(bot, h, tugma)
         if uid is None:
             break
-        await asyncio.to_thread(baza.tarqatma_yetdi, tid, uid, h["raqam"])
+        await asyncio.to_thread(baza.tarqatma_yetdi, tid, [(uid, h["raqam"])])
         h["topildi"] += 1
         h["i"] += 1
         if time.monotonic() - oxirgi > tarqatma.HOLAT_ORALIGI:

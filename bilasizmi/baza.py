@@ -31,6 +31,7 @@ from savollar import SAVOL_MAKS, SAVOL_SONI, VARIANT_MAKS, VARIANT_SONI
 DATA_DIR = os.environ.get("DATA_DIR", ".")
 DB_PATH = os.environ.get("BILASIZMI_DB", os.path.join(DATA_DIR, "bilasizmi.db"))
 ISM_MAKS = 32
+FAOLLIK_ORALIGI = 600            # "oxirgi" shundan tez-tez yangilanmaydi
 ZAKOVAT_KAM, ZAKOVAT_KOP = 5, 30        # zakovatdagi savollar soni
 
 # Kodda chalkash belgilar yo'q (O/0, I/1) — og'zaki aytilsa ham adashmaydi
@@ -51,6 +52,9 @@ def ulan():
     conn = sqlite3.connect(DB_PATH, timeout=15)
     conn.execute("PRAGMA journal_mode=WAL")
     conn.execute("PRAGMA foreign_keys=ON")
+    # WAL'da baza buzilmaydi; har yozuvda diskni kutmaymiz (faqat server
+    # birdan o'chsa, oxirgi bir necha yozuv yo'qolishi mumkin)
+    conn.execute("PRAGMA synchronous=NORMAL")
     return conn
 
 
@@ -183,8 +187,11 @@ def foydalanuvchi_yoz(uid, ism, username=None, manba=None):
     Qaytadi: True — yangi foydalanuvchi."""
     hozir = _hozir()
     with closing(ulan()) as c:
-        bor = c.execute("SELECT 1 FROM foydalanuvchilar WHERE uid=?",
-                        (uid,)).fetchone()
+        bor = c.execute("SELECT ism, username, bloklagan, oxirgi "
+                        "FROM foydalanuvchilar WHERE uid=?", (uid,)).fetchone()
+        if bor and bor[:3] == (toza_matn(ism, 64), username, 0) \
+                and hozir - (bor[3] or 0) < FAOLLIK_ORALIGI:
+            return False            # o'zgarish yo'q: bazani band qilmaymiz
         if bor:
             c.execute("UPDATE foydalanuvchilar SET ism=?, username=?, oxirgi=?, "
                       "bloklagan=0 WHERE uid=?",
@@ -234,11 +241,14 @@ def tarqatma_holati(tid, holat):
         c.commit()
 
 
-def tarqatma_yetdi(tid, uid, msg_id):
-    """msg_id=0 — yetmadi (qayta urinilmaydi)."""
+def tarqatma_yetdi(tid, yetganlar, bloklaganlar=()):
+    """yetganlar: [(uid, msg_id)], hammasi bitta tranzaksiyada.
+    msg_id=0 — yetmadi (qayta urinilmaydi)."""
     with closing(ulan()) as c:
-        c.execute("INSERT OR REPLACE INTO tarqatma_yetgan VALUES (?,?,?)",
-                  (tid, uid, msg_id))
+        c.executemany("INSERT OR REPLACE INTO tarqatma_yetgan VALUES (?,?,?)",
+                      [(tid, uid, msg_id) for uid, msg_id in yetganlar])
+        c.executemany("UPDATE foydalanuvchilar SET bloklagan=1 WHERE uid=?",
+                      [(uid,) for uid in bloklaganlar])
         c.commit()
 
 

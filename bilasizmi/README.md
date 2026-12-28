@@ -10,7 +10,8 @@ Anonim savol-javob alohida botga ko'chiriladi.
 |---|---|
 | `bot.py` | Telegram: `/start`, test havolalari, inline ulashish, admin buyruqlari |
 | `kanal.py` | Kanalni topish, botning huquqlarini tekshirish (umumiy yordamchi) |
-| `server.py` | Mini App sahifasi, API va ulashiladigan rasmlar (bot bilan bitta jarayonda) |
+| `server.py` | Mini App sahifasi, API va ulashiladigan rasmlar (alohida jarayonda, uni `bot.py` ochadi) |
+| `olchov.py` | Telegram ulanishlari va daqiqalik tezlik jurnali ("Tezlik (bot)", "Tezlik (Mini App)") |
 | `baza.py` | SQLite. To'g'ri javoblar faqat serverda tekshiriladi |
 | `savollar.py` | 50 ta savoldan iborat bank |
 | `kartalar.py` | Taklif va natija rasmlari (chat va Stories uchun) |
