@@ -52,7 +52,9 @@ VERSIYA_ZAKOVAT = "1"
 SAVOL_SONI = 10          # asos videoda "10 TA SAVOL" deb yozilgan
 OLCHAM = 640
 FPS, KADRLAR, DAVOMIYLIK = 25, 160, 7
-MAKS_FAYL = 400          # keshda shuncha GIF qoladi (har biri ~0,35 MB)
+# Keshda shuncha GIF qoladi (har biri ~0,55 MB). Kam bo'lsa, odam ko'p paytda
+# bir xil ismlar qayta-qayta yasalib, protsessorni band qiladi.
+MAKS_FAYL = 3000
 MAKS_NAVBAT = 40
 PARALLEL = 4             # bir vaqtda shuncha GIF (har biri ~2 soniya, 1-2 yadro)
 VAQT_CHEGARASI = 60
@@ -85,6 +87,7 @@ _BELGILAR = [
 _BELGI_QISQA = 4
 
 _navbat = {}             # kalit -> asyncio.Task
+yasaldi = 0              # ishga tushgandan beri yasalgan GIFlar (jurnal uchun)
 _qulf = None
 _yasovchi = None         # GIF chizadigan alohida jarayonlar
 _file_id = {}            # kalit -> Telegram file_id (qayta yuklamaslik uchun)
@@ -354,13 +357,14 @@ async def _alohida_yasa(test, yol):
 
 
 async def _ishla(k, test):
-    global _qulf
+    global _qulf, yasaldi
     if _qulf is None:
         _qulf = asyncio.Semaphore(PARALLEL)
     try:
         async with _qulf:
             os.makedirs(KESH, exist_ok=True)
             await _alohida_yasa(test, _yol(k))
+            yasaldi += 1
             await asyncio.to_thread(_tozala)
     except Exception as e:
         log.warning("GIF yasalmadi: %s", e)

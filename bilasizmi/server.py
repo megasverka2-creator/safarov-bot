@@ -52,7 +52,7 @@ INDEX = os.path.join(ILDIZ, "index.html")
 
 _app = None            # _Ilova: .bot shu jarayonning Telegram mijozi
 SEKIN_SONIYA = 3       # shundan uzoq so'rovlar jurnalga yoziladi
-_http = {"soni": 0, "sekin": 0, "eng_kop": 0.0}
+_http = {"soni": 0, "sekin": 0, "eng_kop": 0.0, "gif": 0}
 
 
 # ======================================================================
@@ -821,8 +821,8 @@ async def olchagich(request, handler):
 
 def _http_hisobi():
     matn = (f"Mini App {_http['soni']} ta so'rov, sekini {_http['sekin']}, "
-            f"eng ko'p {_http['eng_kop']:.1f} s")
-    _http.update(soni=0, sekin=0, eng_kop=0.0)
+            f"eng ko'p {_http['eng_kop']:.1f} s; GIF {gifkarta.yasaldi - _http['gif']} ta yasaldi")
+    _http.update(soni=0, sekin=0, eng_kop=0.0, gif=gifkarta.yasaldi)
     return matn
 
 
