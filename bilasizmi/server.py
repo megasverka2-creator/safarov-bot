@@ -336,6 +336,7 @@ async def api_men(request):
         "bot": sozlama.BOT_NOMI,
         "savol_soni": SAVOL_SONI,
         "homiy": sozlama.HOMIY_KANAL,
+        "reklama_bot": sozlama.REKLAMA_BOT,
         "zakovat_ochiq": sozlama.ZAKOVAT_OCHIQ,
         "zakovat_mumkin": sozlama.zakovat_mumkin(uid),
     })

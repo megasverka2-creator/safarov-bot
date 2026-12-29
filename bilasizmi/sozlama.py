@@ -13,6 +13,9 @@ SOZLAMALAR — Railway → Variables
                  (RAILWAY_PUBLIC_DOMAIN) olinadi — odatda yozish shart emas.
   HOMIY_KANAL  — ixtiyoriy: natija sahifasi tagida kichik havola
                  (masalan @safaroov_blog). Bo'sh bo'lsa — hech narsa chiqmaydi.
+  REKLAMA_BOT  — ixtiyoriy: reklama bo'yicha murojaat boti (masalan
+                 @bot_nomi). Berilsa, Mini App bosh sahifasida ikkinchi karta
+                 (reklama joyi) chiqadi. Bo'sh bo'lsa karta ko'rinmaydi.
   ZAKOVAT_OCHIQ — Zakovat bo'limi odamlarga ko'rinsinmi: 1 — ha. Berilmasa
                  yashirin: menyu, matn va bosh sahifada chiqmaydi, faqat
                  adminlar /zakovat bilan ochadi. Tuzilganlari ishlayveradi.
@@ -44,6 +47,7 @@ def zakovat_mumkin(uid):
 
 PORT = int(os.environ.get("PORT", "8080"))
 HOMIY_KANAL = os.environ.get("HOMIY_KANAL", "").strip().lstrip("@")
+REKLAMA_BOT = os.environ.get("REKLAMA_BOT", "").strip().lstrip("@")
 # initData imzosi qancha amal qiladi (Mini App uzoq ochiq tursa ham)
 IMZO_MUDDATI = int(os.environ.get("IMZO_MUDDATI", "86400"))
 
