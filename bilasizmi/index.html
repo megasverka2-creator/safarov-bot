@@ -66,6 +66,23 @@ p{margin:0}
   animation:suzish 7s ease-in-out infinite}
 @keyframes suzish{0%,100%{transform:translateY(0) rotate(var(--r,0deg))}50%{transform:translateY(-10px) rotate(var(--r,0deg))}}
 
+/* --- suriladigan kartalar (hero + reklama joyi) --- */
+.surma{position:relative;display:flex;gap:10px;margin:0 -16px -44px;padding:0 16px 44px;overflow-x:auto;overflow-y:hidden;
+  scroll-snap-type:x mandatory;scroll-padding:0 16px;scrollbar-width:none}
+.surma::-webkit-scrollbar{display:none}
+.surma>.hero{flex:none;width:calc(100% - 22px);scroll-snap-align:start;scroll-snap-stop:always}
+.surma>.hero:last-child{scroll-snap-align:end}
+.hero.reklama{display:flex;flex-direction:column;align-items:flex-start;justify-content:space-between;gap:14px;padding:22px;
+  background:linear-gradient(135deg,#FF7A5C 0%,#B4308F 48%,#3D1A9E 100%)}
+.hero.reklama h2{font-size:19px;line-height:1.25;font-weight:800;position:relative;z-index:1}
+.hero.reklama p{margin-top:8px;font-size:15px}
+.reklama-btn{position:relative;z-index:1;border:0;border-radius:13px;padding:11px 18px;background:#fff;color:#5B2BD6;
+  font-weight:800;font-size:15px;cursor:pointer}
+.nuqtalar{position:relative;display:flex;justify-content:center;margin-top:6px}
+.nuqtalar button{padding:8px 4px;border:0;background:none;cursor:pointer}
+.nuqtalar i{display:block;width:8px;height:8px;border-radius:9px;background:var(--ink-2);opacity:.35;transition:width .25s,opacity .25s,background .25s}
+.nuqtalar .faol i{width:24px;background:var(--accent);opacity:1}
+
 /* --- qadamlar --- */
 .qadam{display:flex;gap:14px;align-items:flex-start;padding:12px 0}
 .qadam+.qadam{border-top:1px solid var(--line)}
@@ -419,9 +436,10 @@ async function boshEkrani(royxatga) {
     .map(([b, s]) => el("span", {class: "pufak", style: s}, b));
   const testlar = m.testlar || [];
   const ichi = korsat(
-    el("div", {class: "hero"}, pufaklar,
+    ...surma(el("div", {class: "hero"}, pufaklar,
       el("h1", null, "Bilasizmi?"),
       el("p", null, "Savollarni siz tuzasiz, boshqalar javob beradi. Kim ko'proq biladi, reyting ko'rsatadi.")),
+      reklamaJoyi(m.reklama_bot)),
     ...bolimlar.map((b) => el("div", {class: "card mt16"},
       el("div", {class: "sarlavha", style: "margin-bottom:6px"}, b.nom),
       el("p", {class: "muted"}, b.izoh),
@@ -438,6 +456,41 @@ async function boshEkrani(royxatga) {
     homiy());
   if (royxatga && testlar.length) setTimeout(() => { const t = $("#testlarim"); t && t.scrollIntoView({behavior: "smooth"}); }, 120);
   return ichi;
+}
+/* Reklama joyi: murojaat boti (REKLAMA_BOT) berilgandagina chiqadi */
+function reklamaJoyi(bot) {
+  if (!bot) return null;
+  const havola = "https://t.me/" + bot;
+  return el("div", {class: "hero reklama"},
+    el("span", {class: "pufak", style: "right:-14px;bottom:-30px;font-size:130px;--r:12deg"}, "!"),
+    el("div", null,
+      el("h2", null, "Sizning reklamangiz shu yerda bo'lishi mumkin"),
+      el("p", null, "Botga kirgan odam uni birinchi sahifadayoq ko'radi.")),
+    el("button", {class: "reklama-btn", on: {click: () => { hap(); tg && tg.openTelegramLink ? tg.openTelegramLink(havola) : window.open(havola, "_blank"); }}},
+      "Reklama berish"));
+}
+/* Kartalarni yonma-yon suriladigan qiladi: pastda nuqtalar, yonda keyingi kartaning
+   cheti ko'rinib turadi. Odam o'zi tegmaguncha kartalar navbat bilan almashadi. */
+function surma(...kartalar) {
+  kartalar = kartalar.filter(Boolean);
+  if (kartalar.length < 2) return kartalar;
+  const yol = el("div", {class: "surma"}, kartalar);
+  let faol = 0, taymer = null;
+  const ot = (i) => yol.scrollTo({left: i * (yol.scrollWidth - yol.clientWidth) / (kartalar.length - 1), behavior: "smooth"});
+  const toxta = () => { clearInterval(taymer); taymer = null; };
+  const nuqtalar = kartalar.map((_, i) => el("button", {class: i ? "" : "faol", "aria-label": (i + 1) + "-karta",
+    on: {click: () => { toxta(); hap("tanlov"); ot(i); }}}, el("i")));
+  yol.addEventListener("scroll", () => {
+    const eni = yol.scrollWidth - yol.clientWidth;
+    faol = eni > 0 ? Math.round(yol.scrollLeft / eni * (kartalar.length - 1)) : 0;
+    nuqtalar.forEach((n, i) => n.classList.toggle("faol", i === faol));
+  }, {passive: true});
+  for (const h of ["pointerdown", "touchstart", "wheel"]) yol.addEventListener(h, toxta, {passive: true});
+  if (!matchMedia("(prefers-reduced-motion: reduce)").matches) taymer = setInterval(() => {
+    if (!yol.isConnected) return toxta();
+    if (document.visibilityState === "visible") ot((faol + 1) % kartalar.length);
+  }, 5000);
+  return [yol, el("div", {class: "nuqtalar"}, nuqtalar)];
 }
 function testElementi(t) {
   const izoh = t.oynadi ? (t.oynadi + " kishi yechdi" + (t.ortacha != null ? " · o'rtacha " + t.ortacha + "/" + t.soni : "")) : "Hali hech kim yechmadi";

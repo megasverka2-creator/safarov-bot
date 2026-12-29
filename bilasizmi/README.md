@@ -30,6 +30,8 @@ Anonim savol-javob alohida botga ko'chiriladi.
    - `ADMIN_ID` — sizning Telegram ID'ingiz
    - `DATA_DIR` = `/data`
    - `HOMIY_KANAL` — ixtiyoriy, masalan `safaroov_blog`
+   - `REKLAMA_BOT` — ixtiyoriy: reklama uchun murojaat boti, berilmasa `Sutuur_bot`. Bosh sahifada
+     suriladigan ikkinchi karta shu botni ochadi, bo'sh qiymat kartani yashiradi
 5. **Settings → Networking → Generate Domain.** Mini App manzili shu domendan
    o'zi olinadi (`RAILWAY_PUBLIC_DOMAIN`).
 6. **@BotFather → /setinline** — ixtiyoriy. Yoqilsa, chatda `@bot` deb yozib,
