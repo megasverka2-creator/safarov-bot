@@ -393,6 +393,7 @@ async def on_reklama_tugma(update: Update, context: ContextTypes.DEFAULT_TYPE):
         await q.message.reply_text(tarqatma.BAND_MATNI)
         return
     royxat = await _baza(baza.tarqatma_royxati)
+    _kutish.pop("korinish", None)       # eski /xabar paneli bunga tegmasin
     _kutish["xabar"] = {"matn": "", "from_chat": q.message.chat_id,
                         "msg_id": msg_id, "tugma": server.reklama_tugmasi()}
     await q.edit_message_text(
@@ -432,6 +433,38 @@ async def cmd_stats(update: Update, context: ContextTypes.DEFAULT_TYPE):
         reply_markup=_reklama_paneli())
 
 
+def _xabar_paneli(tanlov=False, hamkorlik=False):
+    """Tarqatmani tasdiqlash tugmalari. tanlov — xabarning o'z tugmasi yo'q,
+    qaysi tugma bilan ketishini admin tanlaydi."""
+    tugmalar = [[InlineKeyboardButton("Ha, yuborish", callback_data="xb:ha")]]
+    if tanlov:
+        if hamkorlik:
+            tugmalar.append([InlineKeyboardButton(
+                "Tugmani almashtirish: Test tuzish", callback_data="xb:test")])
+        elif server.hamkorlik_tugmasi():
+            tugmalar.append([InlineKeyboardButton(
+                "Tugmani almashtirish: Hamkorlik", callback_data="xb:hamkorlik")])
+        tugmalar.append([InlineKeyboardButton("Tugmasiz yuborish",
+                                              callback_data="xb:tugmasiz")])
+    tugmalar.append([InlineKeyboardButton("Bekor qilish", callback_data="xb:yoq")])
+    return InlineKeyboardMarkup(tugmalar)
+
+
+async def _tugma_almashtir(bot, q, hamkorlik):
+    """Hali yuborilmaydi: ko'rinishdagi tugma ham, ketadigani ham almashadi."""
+    kutish, korinish = _kutish.get("xabar"), _kutish.get("korinish")
+    if not kutish or not korinish or korinish["panel"] != q.message.message_id:
+        return await q.edit_message_text(
+            "Bu tasdiq eskirgan. Qaytadan /xabar yozing.")
+    tugma = server.hamkorlik_tugmasi() if hamkorlik else server.reklama_tugmasi()
+    if not tugma or tugma == kutish["tugma"]:
+        return
+    await bot.edit_message_reply_markup(q.message.chat_id, korinish["msg_id"],
+                                        reply_markup=tugma)
+    kutish["tugma"] = tugma
+    await q.edit_message_reply_markup(_xabar_paneli(True, hamkorlik))
+
+
 async def cmd_xabar(update: Update, context: ContextTypes.DEFAULT_TYPE):
     """Hammaga xabar. Matn bilan: /xabar Salom!  Yoki istalgan xabarga
     (rasm, video ham) reply qilib: /xabar"""
@@ -448,26 +481,24 @@ async def cmd_xabar(update: Update, context: ContextTypes.DEFAULT_TYPE):
             "Yoki rasm/video xabarga reply qilib /xabar yozing.")
         return
     kutish = {"matn": matn, "from_chat": None, "msg_id": None, "tugma": None}
-    tugmalar = [[InlineKeyboardButton("Ha, yuborish", callback_data="xb:ha")]]
-    boshi = "Bu xabar"
+    korinish, boshi = None, "Bu xabar"
     if reply:
         # tugmasiz xabarga (masalan, qo'lda yuborilgan video) "Test tuzish"
-        # qo'shiladi; odamlarga boradigan ko'rinishi avval adminga chiqadi
+        # qo'shiladi (panelda hamkorlik tugmasiga almashtirsa bo'ladi); odamlarga boradigan ko'rinishi avval adminga chiqadi
         kutish.update(from_chat=reply.chat_id, msg_id=reply.message_id,
                       tugma=reply.reply_markup or server.reklama_tugmasi())
-        await context.bot.copy_message(update.effective_chat.id, reply.chat_id,
-                                       reply.message_id, reply_markup=kutish["tugma"])
+        korinish = await context.bot.copy_message(
+            update.effective_chat.id, reply.chat_id, reply.message_id,
+            reply_markup=kutish["tugma"])
         boshi = "Odamlarga aynan yuqoridagidek ko'rinadi. Xabar"
-        if not reply.reply_markup:
-            tugmalar.append([InlineKeyboardButton("Tugmasiz yuborish",
-                                                  callback_data="xb:tugmasiz")])
-    tugmalar.append([InlineKeyboardButton("Bekor qilish", callback_data="xb:yoq")])
     royxat = await _baza(baza.tarqatma_royxati)
     _kutish["xabar"] = kutish
-    await update.message.reply_text(
+    panel = await update.message.reply_text(
         f"{boshi} {len(royxat)} kishiga yuboriladi (botni bloklaganlar "
         "hisobga olinmagan).\n\nYuboraymi?",
-        reply_markup=InlineKeyboardMarkup(tugmalar))
+        reply_markup=_xabar_paneli(bool(reply and not reply.reply_markup)))
+    _kutish["korinish"] = korinish and {"msg_id": korinish.message_id,
+                                        "panel": panel.message_id}
 
 
 async def on_xabar_tasdiq(update: Update, context: ContextTypes.DEFAULT_TYPE):
@@ -475,6 +506,8 @@ async def on_xabar_tasdiq(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if not sozlama.admin_mi(q.from_user.id):
         return await q.answer()
     await q.answer()
+    if q.data in ("xb:hamkorlik", "xb:test"):
+        return await _tugma_almashtir(context.bot, q, q.data == "xb:hamkorlik")
     kutish = _kutish.pop("xabar", None)
     if q.data == "xb:yoq":
         return await q.edit_message_text("Tarqatma bekor qilindi.")
