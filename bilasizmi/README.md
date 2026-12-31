@@ -78,7 +78,7 @@ emas, faqat 1, 10, 50, 100... -qatnashchi haqida xabar boradi.
 | `/stats` | Foydalanuvchilar, testlar, yechilganlar |
 | `/kanallar` | Majburiy kanallar ro'yxati va o'chirish |
 | `/kanal_qosh @kanal` | Majburiy kanal qo'shish |
-| `/xabar matn` | Hammaga xabar. Rasm yoki videoga reply qilinsa, "Test tuzish" tugmasi qo'shiladi va avval ko'rinishi chiqadi |
+| `/xabar matn` | Hammaga xabar. Rasm yoki videoga reply qilinsa, "Test tuzish" tugmasi qo'shiladi va avval ko'rinishi chiqadi. "Tugmani almashtirish: Hamkorlik" bosilsa, o'rniga `REKLAMA_BOT` ga olib boradigan "Hamkorlik uchun yozish" tugmasi ketadi |
 | `/toxtat` | Ketayotgan tarqatmani to'xtatish. "Davom ettirish" tugmasi faqat yetmaganlarga yuboradi |
 | `/tugma_qosh` | Eski, tugmasiz ketgan tarqatma xabarlariga keyin tugma qo'shish (o'sha xabarga reply qilib) |
 | `/zaxira` | Bazaning nusxasi fayl bo'lib keladi |

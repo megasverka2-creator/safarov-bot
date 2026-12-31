@@ -709,6 +709,15 @@ def reklama_tugmasi():
         "Test tuzish", url=f"https://t.me/{sozlama.BOT_NOMI}?start=yarat")]])
 
 
+def hamkorlik_tugmasi():
+    """Reklama beruvchilar uchun: bosilganda murojaat boti ochiladi.
+    REKLAMA_BOT bo'sh bo'lsa None."""
+    if not sozlama.REKLAMA_BOT:
+        return None
+    return InlineKeyboardMarkup([[InlineKeyboardButton(
+        "Hamkorlik uchun yozish", url=f"https://t.me/{sozlama.REKLAMA_BOT}")]])
+
+
 async def karta_reklama(request):
     baytlar = await asyncio.to_thread(
         _keshdan, ("reklama",), lambda: kartalar.reklama_karta(sozlama.BOT_NOMI))
